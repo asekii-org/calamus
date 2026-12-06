@@ -1,0 +1,12 @@
+/docs/
+/.docs/
+/lib/
+/bin/
+/out/
+/.shards/
+.claude/
+*.dwarf
+shard.lock
+shard.override.yml
+perf.data*
+/.dev/

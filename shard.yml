@@ -1,0 +1,22 @@
+name: calamus
+version: 0.1.0
+
+authors:
+  - shpeckman
+
+description: |
+  Text editing backend ported from Kakoune: a line-based buffer with an undo
+  tree, diff-based reload, change tracking, multi-selections, text object
+  selectors and a regex engine that runs forward and backward over the buffer.
+
+crystal: ">= 1.22.0"
+
+license: MIT
+
+dependencies:
+  unicode_width:
+    github: asekii-org/unicode_width
+    version: "~> 1.0"
+  treesitter:
+    github: shpeckman/treesitter
+    version: "~> 0.1.12"
