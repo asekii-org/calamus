@@ -238,7 +238,7 @@ describe BufferIterator do
     String.new(Slice.new(bytes.to_unsafe, bytes.size)).should eq "ab\nc\n"
   end
 
-  {% if flag?(:textedit_checks) %}
+  {% if flag?(:calamus_checks) %}
     it "raises when used after a modification" do
       edited = Buffer.new("ab\n")
       it = edited.begin

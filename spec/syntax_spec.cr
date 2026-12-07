@@ -4,7 +4,7 @@ require "treesitter/fixture"
 require "file_utils"
 
 private SYNTAX_QUERIES = begin
-  root = File.tempname("textedit-syntax-queries")
+  root = File.tempname("calamus-syntax-queries")
   {
     "spec-json/highlights.scm" => <<-SCM,
       (number) @number

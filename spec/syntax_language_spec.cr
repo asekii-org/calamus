@@ -8,7 +8,7 @@ private JSON = TreeSitter::Fixture.language("json")
 # Writes *files* (`"<language>/<kind>.scm" => text`) below a new temporary
 # directory and yields its path.
 private def with_queries(files : Hash(String, String), &)
-  root = File.tempname("textedit-queries")
+  root = File.tempname("calamus-queries")
   files.each do |path, text|
     full = File.join(root, path)
     Dir.mkdir_p(File.dirname(full))

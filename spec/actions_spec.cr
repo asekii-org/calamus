@@ -279,7 +279,7 @@ describe Actions do
     end
 
     it "opens the file under the selection" do
-      dir = File.tempname("textedit-goto")
+      dir = File.tempname("calamus-goto")
       Dir.mkdir(dir)
       path = File.join(dir, "target.txt")
       File.write(path, "hello\n")

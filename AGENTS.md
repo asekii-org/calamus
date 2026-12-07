@@ -32,7 +32,7 @@ Grammars: `lib/treesitter/tools/grammars.sh install <lang>...` builds
 `yq` (mikefarah v4), `git`, `cc`, `c++`, `nm`, `flock` and `tar`.
 `grammars.sh list` shows installed revisions.
 
-Compile flag: `-Dtextedit_checks` makes `BufferIterator`s raise
+Compile flag: `-Dcalamus_checks` makes `BufferIterator`s raise
 `StaleIteratorError` when used after an edit.
 
 ## Minimal use

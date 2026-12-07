@@ -4,7 +4,7 @@ require "treesitter/fixture"
 require "file_utils"
 
 private QUERIES_ROOT = begin
-  root = File.tempname("textedit-syntax-new-queries")
+  root = File.tempname("calamus-syntax-new-queries")
   {
     "spec-new/highlights.scm" => <<-SCM,
       (string) @string

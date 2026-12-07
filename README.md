@@ -324,7 +324,7 @@ character raises `PatternError`.
 | `RegisterError` | an unknown or read-only register |
 | `PatternError` | a regex does not compile (an `ArgumentError`) |
 | `HookError` | hook handlers raised; holds their errors |
-| `StaleIteratorError` | a `BufferIterator` outlived an edit (with `-Dtextedit_checks`) |
+| `StaleIteratorError` | a `BufferIterator` outlived an edit (with `-Dcalamus_checks`) |
 
 ## License
 

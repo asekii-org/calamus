@@ -1,6 +1,6 @@
 module Calamus
   # Raised by a `BufferIterator` used after its buffer was modified, when
-  # built with `-Dtextedit_checks`.
+  # built with `-Dcalamus_checks`.
   class StaleIteratorError < Exception
     def initialize(message = "buffer iterator used after the buffer was modified")
       super
@@ -11,7 +11,7 @@ module Calamus
   #
   # Iterators are values: moving returns a new iterator. They compare by
   # coordinate and must not be used after the buffer is modified. Built with
-  # `-Dtextedit_checks`, reading or moving such an iterator raises
+  # `-Dcalamus_checks`, reading or moving such an iterator raises
   # `StaleIteratorError`.
   # ```
   # buffer = Calamus::Buffer.new("ab\ncd\n")
@@ -29,7 +29,7 @@ module Calamus
     @line : Bytes
 
     # Creates an iterator at *coord* in *buffer*.
-    {% if flag?(:textedit_checks) %}
+    {% if flag?(:calamus_checks) %}
       @timestamp : Int32
 
       protected def initialize(@buffer : Buffer, @coord : Coord)
@@ -131,7 +131,7 @@ module Calamus
 
     @[AlwaysInline]
     private def check_current : Nil
-      {% if flag?(:textedit_checks) %}
+      {% if flag?(:calamus_checks) %}
         raise StaleIteratorError.new unless @timestamp == @buffer.timestamp
       {% end %}
     end
