@@ -57,6 +57,9 @@ private SYNTAX_QUERIES = begin
       [(object) (array)] @indent
       ["}" "]"] @outdent
       SCM
+    "spec-align/indents.scm" => <<-SCM,
+      (array) @indent.align (#set! indent.open_delimiter "[")
+      SCM
     "spec-helix/highlights.scm" => <<-SCM,
       (number) @constant.numeric
       (number) @number.second
@@ -72,6 +75,7 @@ end
 
 SyntaxLanguage.register(SyntaxLanguage.new("spec-json", TreeSitter::Fixture.language("json"), [QueryDirectory.new(SYNTAX_QUERIES)]))
 SyntaxLanguage.register(SyntaxLanguage.new("spec-legacy", TreeSitter::Fixture.language("json"), [QueryDirectory.new(SYNTAX_QUERIES)]))
+SyntaxLanguage.register(SyntaxLanguage.new("spec-align", TreeSitter::Fixture.language("json"), [QueryDirectory.new(SYNTAX_QUERIES)]))
 SyntaxLanguage.register(SyntaxLanguage.new("spec-bare", TreeSitter::Fixture.language("json"), [] of QueryDirectory))
 SyntaxLanguage.register(SyntaxLanguage.new("spec-helix", TreeSitter::Fixture.language("json"),
   [QueryDirectory.new(SYNTAX_QUERIES, :helix)]))
@@ -244,6 +248,18 @@ describe "Syntax locals" do
     definition.node.begin.should eq(Coord.new(0, 10))
     definition.name.should eq("b")
     definition.kind.should eq("key")
+  end
+
+  it "joins the definitions of a name in one scope" do
+    syntax = json_buffer(%({"a": 1, "a": 2, "b": "a"}\n)).syntax.not_nil!
+    {2, 10, 23}.each { |column| begins(syntax.references(Coord.new(0, column))).should eq([2, 10, 23]) }
+    syntax.definition(Coord.new(0, 10)).not_nil!.node.begin.should eq(Coord.new(0, 2))
+  end
+
+  it "finds no symbol just after one" do
+    syntax = json_buffer(LOCALS_TEXT).syntax.not_nil!
+    syntax.references(Coord.new(0, 3)).should be_nil
+    syntax.definition(Coord.new(0, 3)).should be_nil
   end
 
   it "lists the definitions seen at a position, innermost first" do
@@ -546,6 +562,11 @@ describe "Syntax indentation" do
 
   it "follows Helix's rules" do
     indents("spec-helix").should eq([0, 2, 4, 4, 2, 2, 4, 4, 2, 0])
+  end
+
+  it "aligns to delimiters by display width" do
+    syntax = json_buffer(%({"日本": [1,\n2]}\n), "spec-align").syntax.not_nil!
+    syntax.indent(1).should eq(10)
   end
 
   it "is nil without an indents query" do

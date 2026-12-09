@@ -6,133 +6,57 @@ module Calamus
 
   class Syntax
     # The scopes, definitions and references a locals query found in one
-    # layer.
+    # layer, in calamus coordinates and nodes.
     private class Locals
-      # Scope nodes, and whether each sees the definitions of the scopes
-      # around it.
-      @scopes = {} of SyntaxNode => Bool
-
-      # Definitions by defining scope (`nil` for the whole layer) and name,
-      # in text order.
-      @definitions = {} of {SyntaxNode?, String} => Array(LocalDefinition)
-
-      # The name of each definition and reference node.
-      @names = {} of SyntaxNode => String
-
-      # Reference nodes by name, in text order.
-      @references = {} of String => Array(SyntaxNode)
-
-      # Definition nodes.
-      @defined = Set(SyntaxNode).new
-
-      def initialize(query : LanguageQuery, root : SyntaxNode)
-        definitions = [] of {LocalDefinition, String?}
-        query.each_match(root) do |match|
-          match.captures.each do |capture|
-            name = capture.name
-            if name == "local.scope"
-              @scopes[capture.node] = !(query.property(match.pattern, "local.scope-inherits") == "false")
-            elsif name == "local.reference"
-              text = capture.node.text
-              @names[capture.node] = text
-              (@references[text] ||= [] of SyntaxNode) << capture.node
-            elsif name == "local.definition" || name.starts_with?("local.definition.")
-              kind = name.size > 16 ? name[17..] : nil
-              text = capture.node.text
-              @names[capture.node] = text
-              @defined << capture.node
-              placement = query.property(match.pattern, "#{name.lchop("local.")}.scope")
-              definitions << {LocalDefinition.new(capture.node, text, kind), placement}
-            end
-          end
-        end
-        definitions.each do |(definition, placement)|
-          scope = scope(definition.node)
-          case placement
-          when "parent" then scope = scope.try { |inner| parent_scope(inner) }
-          when "global" then scope = nil
-          end
-          (@definitions[{scope, definition.name}] ||= [] of LocalDefinition) << definition
-        end
-        @references.each_value(&.sort_by!(&.begin))
+      def initialize(query : TreeSitter::Query, @tree : SyntaxTree)
+        @locals = TreeSitter::Locals.new(query, @tree.tree.root, @tree.source)
       end
 
-      # Returns the definition or reference node that holds *coord*.
+      # Returns the innermost definition or reference including *coord*,
+      # its end excluded.
       def symbol(coord : Coord) : SyntaxNode?
-        found = nil
-        @names.each_key do |node|
-          next unless node.includes?(coord)
-          found = node if found.nil? || node.begin > found.begin || (node.begin == found.begin && node.end < found.end)
-        end
-        found
+        point = coord.to_point
+        node = @locals.symbol(point) || return
+        wrap(node) if point < node.end_point
       end
 
-      # Returns the definitions of the symbol named *name* seen at *node*.
-      def resolve(node : SyntaxNode, name : String) : Array(LocalDefinition)?
-        each_scope(node) do |scope|
-          if found = @definitions[{scope, name}]?
-            return found
-          end
-        end
-      end
-
-      # Returns whether *node* is local: a definition, or a reference that
-      # resolves to one.
+      # Returns whether *node* is a definition or a reference resolving to
+      # one.
       def local?(node : SyntaxNode) : Bool
-        return true if @defined.includes?(node)
-        name = @names[node]? || return false
-        !resolve(node, name).nil?
+        !@locals.definition(node.node).nil?
       end
 
       # Returns the definition and reference nodes of the symbol at *node*,
       # in text order.
       def occurrences(node : SyntaxNode) : Array(SyntaxNode)
-        name = @names[node]
-        definitions = resolve(node, name)
-        result = definitions.try(&.map(&.node)) || [] of SyntaxNode
-        result << node if definitions.nil? && !@references[name]?.try(&.includes?(node))
-        @references[name]?.try &.each do |reference|
-          result << reference if resolve(reference, name).same?(definitions)
-        end
-        result.uniq!.sort_by!(&.begin)
+        @locals.references(node.node).map { |found| wrap(found) }
       end
 
-      # Returns the definitions seen at *node*, innermost scope first, the
-      # first of each name.
-      def visible(node : SyntaxNode) : Array(LocalDefinition)
-        result = [] of LocalDefinition
-        seen = Set(String).new
-        each_scope(node) do |scope|
-          @definitions.each do |(defined_in, name), definitions|
-            result << definitions.first if defined_in == scope && seen.add?(name)
+      # Returns the first definition, in text order, of the symbol at
+      # *node*.
+      def first_definition(node : SyntaxNode) : LocalDefinition?
+        definition = @locals.definition(node.node) || return
+        if definition.node == node.node
+          @locals.references(node.node).each do |found|
+            other = @locals.definition(found)
+            break definition = other if other && other.node == found
           end
         end
-        result
+        wrap(definition)
       end
 
-      # Yields the scopes around *node*, innermost first, then `nil` for the
-      # whole layer, stopping after a scope that does not inherit.
-      private def each_scope(node : SyntaxNode, & : SyntaxNode? ->) : Nil
-        scope = scope(node)
-        while scope
-          yield scope
-          return unless @scopes[scope]
-          scope = parent_scope(scope)
-        end
-        yield nil
+      # Returns the definitions visible at *node*, innermost scope first,
+      # one for each name.
+      def visible(node : SyntaxNode) : Array(LocalDefinition)
+        @locals.definitions(node.node).map { |definition| wrap(definition) }
       end
 
-      # Returns the innermost scope holding *node*, *node* included.
-      private def scope(node : SyntaxNode) : SyntaxNode?
-        current = node
-        loop do
-          return current if @scopes.has_key?(current)
-          current = current.parent || return
-        end
+      private def wrap(node : TreeSitter::Node) : SyntaxNode
+        SyntaxNode.new(@tree, node)
       end
 
-      private def parent_scope(scope : SyntaxNode) : SyntaxNode?
-        scope.parent.try { |parent| scope(parent) }
+      private def wrap(definition : TreeSitter::Locals::Definition) : LocalDefinition
+        LocalDefinition.new(wrap(definition.node), definition.name, definition.kind)
       end
     end
 
@@ -155,7 +79,7 @@ module Calamus
     # when there is none.
     def definition(coord : Coord) : LocalDefinition?
       locals, node = symbol(coord) || return
-      locals.resolve(node, node.text).try &.first
+      locals.first_definition(node)
     end
 
     # Returns the local definitions seen at *coord*, innermost scope first,
@@ -176,7 +100,7 @@ module Calamus
 
     private def locals(layer : SyntaxLayer) : Locals?
       return @locals[layer] if @locals.has_key?(layer)
-      @locals[layer] = layer.language.query(:locals).try { |query| Locals.new(query, layer.tree.root) }
+      @locals[layer] = layer.language.query(:locals).try { |query| Locals.new(query.query.query, layer.tree) }
     end
   end
 

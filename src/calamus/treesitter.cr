@@ -1,4 +1,5 @@
 require "treesitter"
+require "treesitter/ide"
 require "../calamus"
 
 module Calamus

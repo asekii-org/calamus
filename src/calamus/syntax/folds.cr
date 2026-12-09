@@ -16,14 +16,12 @@ module Calamus
       folds = Set(Range(LineCount, LineCount)).new
       each_layer do |layer|
         query = layer.language.query(:folds) || next
-        query.each_capture(layer.tree.root) do |capture|
-          next unless capture.name == "fold"
-          node = capture.node
-          last = node.end.column.zero? ? node.end.line - 1 : node.end.line
-          folds << (node.begin.line...last + 1) if last > node.begin.line
+        tree = layer.tree
+        TreeSitter::Folds.rows(query.query.query, tree.tree.root, tree.source).each do |rows|
+          folds << (LineCount.new(rows.begin)...LineCount.new(rows.end + 1))
         end
       end
-      folds.to_a.sort! { |a, b| a.begin == b.begin ? b.end <=> a.end : a.begin <=> b.begin }
+      folds.to_a.sort! { |a, b| {a.begin, b.end} <=> {b.begin, a.end} }
     end
   end
 end

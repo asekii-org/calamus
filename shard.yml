@@ -1,5 +1,5 @@
 name: calamus
-version: 0.1.1
+version: 0.1.2
 
 authors:
   - shpeckman
@@ -19,4 +19,4 @@ dependencies:
     version: "~> 1.0"
   treesitter:
     github: shpeckman/treesitter
-    version: "~> 0.1.12"
+    version: "~> 0.1.20"
