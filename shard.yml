@@ -1,5 +1,5 @@
 name: calamus
-version: 0.1.3
+version: 0.1.4
 
 authors:
   - shpeckman
@@ -18,5 +18,5 @@ dependencies:
     github: asekii-org/unicode_width
     version: "~> 1.0"
   treesitter:
-    github: shpeckman/treesitter
-    version: "~> 0.1.22"
+    github: asekii-org/treesitter
+    version: "~> 0.5.1"
