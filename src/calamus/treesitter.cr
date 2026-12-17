@@ -1,5 +1,6 @@
 require "treesitter"
 require "treesitter/ide"
+require "treesitter/grammar_packs"
 require "../calamus"
 
 module Calamus
@@ -272,6 +273,9 @@ module Calamus
     getter changed_lines : Array(Range(LineCount, LineCount))
 
     protected getter source : SyntaxText
+
+    # The text the tree was parsed from, as one string.
+    protected getter string : String { @source.lines.join }
 
     protected def initialize(@buffer : Buffer, @timestamp : Int32, @language : TreeSitter::Language,
                              @tree : TreeSitter::Tree, @source : SyntaxText,

@@ -169,3 +169,49 @@ module Calamus
     end
   end
 end
+
+module Calamus
+  module Actions
+    # Selects the first definition of the name under the main cursor
+    # (`SyntaxIndex#definitions`), switching the view to its buffer, opened
+    # when needed. The previous selections become a jump. LSP
+    # `textDocument/definition`, Helix `gd`.
+    #
+    # Raises `ActionError` "no definition found" when there is none.
+    record GotoDefinition < Action do
+      def call(view : View) : Nil
+        syntax_of(view)
+        found = view.editor.syntax_index.definitions(view.buffer, view.selections.main.cursor).first? ||
+                raise ActionError.new("no definition found")
+        view.push_jump
+        buffer = view.editor.buffers[found.path]? || view.editor.buffers.open(found.path)
+        view.buffer = buffer
+        range = found.range
+        selection = range.begin == range.end ? Selection.new(range.begin) : Selection.new(range.begin, buffer.char_prev(range.end))
+        view.selections = SelectionList.new(buffer, selection)
+      end
+    end
+
+    # Renames every occurrence of the name under the main cursor to
+    # *name* (`SyntaxIndex#rename`), in the view's buffer and in every
+    # other buffer or file using it, opening those files. LSP
+    # `textDocument/rename`.
+    #
+    # Each other buffer gets its own undo step. Raises `ActionError` "no
+    # symbol under the cursor" when the name has no definition, and
+    # `ReadOnlyError` when a buffer to change is read-only.
+    record Rename < Action, name : String do
+      def call(view : View) : Nil
+        syntax_of(view)
+        editor = view.editor
+        edits = editor.syntax_index.rename(view.buffer, view.selections.main.cursor, name) ||
+                raise ActionError.new("no symbol under the cursor")
+        edits.each do |path, ranges|
+          buffer = editor.buffers[path]? || editor.buffers.open(path)
+          ranges.sort_by(&.begin).reverse_each { |range| buffer.replace(range, name) }
+          buffer.commit_undo_group unless buffer.same?(view.buffer)
+        end
+      end
+    end
+  end
+end

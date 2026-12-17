@@ -21,7 +21,9 @@ dependencies:
 ```crystal
 require "calamus"         # everything except tree-sitter
 require "calamus/syntax"  # Buffer#syntax, Options::FILETYPE/PARSE_TIMEOUT,
-                          # node actions, IndentByTree, Completers::Locals
+                          # node actions, IndentByTree, Completers::Locals,
+                          # diagnostics, symbols, Editor#syntax_index,
+                          # GotoDefinition, Rename, SyntaxLanguage.install
 ```
 
 The syntax layer links tree-sitter: the treesitter shard compiles its
@@ -30,7 +32,9 @@ Grammars: `lib/treesitter/tools/grammars.sh install <lang>...` builds
 `libtree-sitter-<lang>.so` into `~/.local/lib` and copies queries to
 `${XDG_DATA_HOME:-~/.local/share}/tree-sitter/queries/<lang>/`; it needs
 `yq` (mikefarah v4), `git`, `cc`, `c++`, `nm`, `flock` and `tar`.
-`grammars.sh list` shows installed revisions.
+`grammars.sh list` shows installed revisions. Without a toolchain:
+`Calamus::SyntaxLanguage.install("python", "json")` downloads prebuilt
+packs (Linux x64/arm64; raises `TreeSitter::GrammarPacks::Error`).
 
 Compile flag: `-Dcalamus_checks` makes `BufferIterator`s raise
 `StaleIteratorError` when used after an edit.
@@ -86,7 +90,9 @@ Enum arguments accept symbols (`Goto.new(:buffer_end)`).
 - `NoSelectionsError` is **not** an `ActionError`; rescue both. Selections
   are left unchanged when it is raised.
 - `Buffer#syntax` returns `nil` unless `Options::FILETYPE` is set and a
-  grammar named that is installed. It reparses edits on each call;
+  grammar named that is installed. `editor.buffers.open(path)` sets
+  `FILETYPE` from the path or `#!` line (with `require "calamus/syntax"`);
+  `buffers.create` does not. It reparses edits on each call;
   `SyntaxNode`s are valid until the next reparse.
 - A missing query file (`highlights.scm`, `textobjects.scm`, `locals.scm`,
   `indents.scm`, `folds.scm`) silently empties that feature:
@@ -94,6 +100,23 @@ Enum arguments accept symbols (`Goto.new(:buffer_end)`).
   remaining"), `references` returns `nil`, `indent` returns `nil`.
 - `SyntaxLanguage.register(SyntaxLanguage.new("alias", grammar))` looks up
   queries under `alias/`, not the grammar's name.
+- `Syntax#diagnostics` → `Array(SyntaxDiagnostic(range, severity, message))`
+  (severity `TreeSitter::Diagnostic::Severity`), `Syntax#symbols` → nested
+  `SyntaxSymbol(name, kind, range, name_range, children)`,
+  `Syntax#selection_ranges(coord)` innermost first. `folds` falls back to
+  multi-line named nodes without `folds.scm`. Query kinds now include
+  `tags.scm` and `diagnostics.scm`.
+- `editor.syntax_index` (`SyntaxIndex`): set `#roots = [dir]` to index files
+  (default none). `#definitions/#references/#hover/#callers/#callees/
+  #rename_range(buffer, coord)`, `#rename(buffer, coord, name)` →
+  `Hash(path, Array(Range(Coord, Coord)))?`, `#symbols(query)`. Locations
+  are `SyntaxLocation(path, range)`; path = buffer name for open buffers.
+  Buffers need a name and a syntax tree to be indexed. Tags names match
+  across files by text.
+- `Actions::GotoDefinition` raises `ActionError` "no definition found" and
+  switches `view.buffer`; `Actions::Rename.new(name)` raises "no symbol under
+  the cursor" and edits other buffers (opening files) in their own undo
+  steps.
 - Parses longer than `Options::PARSE_TIMEOUT` (500 ms) keep the previous
   tree; `Syntax#current?` is then `false`.
 
@@ -117,7 +140,7 @@ lower scopes inherit. `scope.unset(option)`, `scope.local?(option)`.
 | `PATH` | `Indexable(String)` | `{"./", "%/", "/usr/include"}` |
 | `STATIC_WORDS` | `Indexable(String)` | empty |
 | `TABSTOP` | `Int32` | `8` |
-| `FILETYPE` (syntax) | `String?` | `nil` |
+| `FILETYPE` (syntax) | `String?` | `nil`; set by `buffers.open` from the path |
 | `PARSE_TIMEOUT` (syntax) | `Time::Span` | `500.milliseconds` |
 
 Setting an option fires `OptionChanged(scope, option)`.
@@ -147,7 +170,7 @@ resolve through `SyntaxLanguage.configurations=` (empty by default).
 
 | Exception | Typical messages |
 |---|---|
-| `ActionError` | `nothing to paste`, `no search pattern`, `register 'x' is empty`, `not in insert mode`, `already in insert mode`, `no previous jump`, `no next jump`, `no last buffer`, `unable to find file 'x'`, `recursive macros call detected`, `macros can only use the '@' and alphabetic registers`, `selections can only be saved to the '^' and alphabetic registers`, `The 'comment_line' option is empty, could not comment the line`, `no syntax tree for this buffer`, `no symbol under the cursor` |
+| `ActionError` | `no definition found`, `nothing to paste`, `no search pattern`, `register 'x' is empty`, `not in insert mode`, `already in insert mode`, `no previous jump`, `no next jump`, `no last buffer`, `unable to find file 'x'`, `recursive macros call detected`, `macros can only use the '@' and alphabetic registers`, `selections can only be saved to the '^' and alphabetic registers`, `The 'comment_line' option is empty, could not comment the line`, `no syntax tree for this buffer`, `no symbol under the cursor` |
 | `NoSelectionsError` | `nothing selected`, `no selections remaining`, `no matches found: '<pattern>'`, `All selections wrapped` |
 | `ReadOnlyError` | `buffer is read-only`, `cannot overwrite the file of a read-only buffer` |
 | `BufferError` | `buffer name is already in use: 'x'` |

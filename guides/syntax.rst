@@ -16,7 +16,16 @@ link, so a C compiler must be installed.
 Grammars are shared libraries named ``libtree-sitter-<name>.so``, searched
 in ``TreeSitter::Language.directories``: ``~/.local/lib``,
 ``/usr/local/lib``, ``/usr/local/lib64``, ``/usr/lib`` and ``/usr/lib64``.
-The treesitter shard's script installs a grammar together with its queries:
+``SyntaxLanguage.install`` downloads prebuilt grammars and their queries
+from the treesitter release (Linux x64 and arm64) and returns their
+``TreeSitter::GrammarPacks::Status``:
+
+.. code-block:: crystal
+
+   Calamus::SyntaxLanguage.install("python", "json")
+
+The treesitter shard's script builds a grammar from source together with
+its queries:
 
 .. code-block:: sh
 
@@ -47,7 +56,9 @@ Locals         ``#definition``, ``#references``, ``SelectReferences``,
                ``Completers::Locals``
 Textobjects    ``#text_objects``, ``SelectTextObject``, ``GotoTextObject``
 Indents        ``#indent``, ``IndentByTree``
-Folds          ``#folds``
+Folds          ``#folds`` (multi-line named nodes without one)
+Tags           ``#symbols``, ``SyntaxIndex``, ``GotoDefinition``, ``Rename``
+Diagnostics    ``#diagnostics``
 =============  ===========================================================
 
 A missing query file leaves its feature empty; it does not raise.
@@ -83,7 +94,9 @@ Changes reach languages loaded afterwards; call
 Parsing a buffer
 ================
 
-Set ``Options::FILETYPE`` to the language name and call ``Buffer#syntax``:
+Set ``Options::FILETYPE`` to the language name and call ``Buffer#syntax``
+(``BufferManager#open`` sets it from the file name, extension or ``#!``
+line when the buffer sets none):
 
 .. code-block:: crystal
 
@@ -278,3 +291,50 @@ definition kind as candidate info. It needs a locals query:
      Calamus::Completers::Locals.new,
      Calamus::Completers::Words.new,
    }
+
+Diagnostics, outline and selection ranges
+=========================================
+
+``Syntax#diagnostics(syntax_errors: :error)`` returns ``SyntaxDiagnostic``
+records (range, ``TreeSitter::Diagnostic::Severity``, message) for every
+layer, sorted: a syntax error per missing node and innermost ``ERROR`` node
+(none with ``syntax_errors: nil``), then the captures of ``diagnostics.scm``
+(``@diagnostic.error``, ``.warning``, ``.information``, ``.hint``, with
+``(#set! message "...")``). Reparse with ``Buffer#syntax`` and listen to
+``SyntaxUpdate`` to refresh them.
+
+``Syntax#symbols`` returns the root layer's outline: ``SyntaxSymbol``
+(name, kind, range, name range, children) from ``tags.scm`` definitions,
+else from ``locals.scm`` definitions without parameters, imports and labels.
+
+``Syntax#selection_ranges(coord)`` returns the ranges of the named node at
+*coord* and its ancestors, innermost first.
+
+Across files
+============
+
+``Editor#syntax_index`` is a ``SyntaxIndex`` over the editor's buffers with
+a syntax tree (their unsaved text) and the files below ``#roots`` (none by
+default; hidden and ``node_modules`` directories skipped, files reread when
+modified). Locations are ``SyntaxLocation(path, range)``; *path* is a
+buffer name (its path for a file buffer) or a file path.
+
+- ``#definitions(buffer, coord)``: the local definition, else every tags
+  definition of the name.
+- ``#references(buffer, coord, definitions: true)``: every occurrence.
+- ``#hover(buffer, coord)``: ``TreeSitter::Index::Hover`` (language, first
+  line, documentation comment) per definition.
+- ``#symbols(query)``: ``{name, kind, location}`` of definitions matching
+  the characters of *query* in order, ignoring case.
+- ``#callers(buffer, coord)`` and ``#callees(buffer, coord)``:
+  ``SyntaxCall(name, definition, calls)`` from ``@reference.call`` tags.
+- ``#rename_range(buffer, coord)`` and ``#rename(buffer, coord, name)``:
+  the ranges to replace, by path.
+
+Local names stay in their buffer; tags names match across files by text,
+so a rename reaches unrelated definitions of the same name.
+
+``Actions::GotoDefinition`` switches the view to the first definition
+(opening its file, pushing a jump) and raises ``ActionError`` "no definition
+found". ``Actions::Rename.new(name)`` applies ``#rename`` to every buffer,
+opening files, each other buffer in its own undo step.

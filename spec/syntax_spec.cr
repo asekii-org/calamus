@@ -60,6 +60,14 @@ private SYNTAX_QUERIES = begin
     "spec-align/indents.scm" => <<-SCM,
       (array) @indent.align (#set! indent.open_delimiter "[")
       SCM
+    "spec-tags/tags.scm" => <<-SCM,
+      ((comment)* @doc . (pair key: (string) @name) @definition.function
+        (#select-adjacent! @doc @name) (#strip! @doc "^//\\s*"))
+      (pair value: (string) @name) @reference.call
+      SCM
+    "spec-tags/diagnostics.scm" => <<-SCM,
+      ((null) @diagnostic.hint (#set! message "null value"))
+      SCM
     "spec-helix/highlights.scm" => <<-SCM,
       (number) @constant.numeric
       (number) @number.second
@@ -76,6 +84,7 @@ end
 SyntaxLanguage.register(SyntaxLanguage.new("spec-json", TreeSitter::Fixture.language("json"), [QueryDirectory.new(SYNTAX_QUERIES)]))
 SyntaxLanguage.register(SyntaxLanguage.new("spec-legacy", TreeSitter::Fixture.language("json"), [QueryDirectory.new(SYNTAX_QUERIES)]))
 SyntaxLanguage.register(SyntaxLanguage.new("spec-align", TreeSitter::Fixture.language("json"), [QueryDirectory.new(SYNTAX_QUERIES)]))
+SyntaxLanguage.register(SyntaxLanguage.new("spec-tags", TreeSitter::Fixture.language("json"), [QueryDirectory.new(SYNTAX_QUERIES)]))
 SyntaxLanguage.register(SyntaxLanguage.new("spec-bare", TreeSitter::Fixture.language("json"), [] of QueryDirectory))
 SyntaxLanguage.register(SyntaxLanguage.new("spec-helix", TreeSitter::Fixture.language("json"),
   [QueryDirectory.new(SYNTAX_QUERIES, :helix)]))
@@ -606,5 +615,118 @@ describe "Syntax indentation" do
     view.selections = SelectionList.new(view.buffer, Selection.new(Coord.new(6, 0), Coord.new(7, 0)))
     view.run(Actions::IndentByTree.new(empty_lines: true))
     view.buffer.string(Coord.new(6, 0)...Coord.new(8, 0)).should eq(%(\t\t"c": null\n\t\t\n))
+  end
+end
+
+private def tags_buffer(editor : Editor, name : String, text : String) : Buffer
+  buffer = editor.buffers.create(name, text)
+  buffer[Options::FILETYPE] = "spec-tags"
+  buffer
+end
+
+private def span(range : Range(Coord, Coord)) : {Int32, Int32, Int32, Int32}
+  {range.begin.line.to_i, range.begin.column.to_i, range.end.line.to_i, range.end.column.to_i}
+end
+
+describe "Syntax#diagnostics" do
+  it "reports syntax errors and diagnostics query captures" do
+    buffer = json_buffer(%({"a": [1 2], "b": null}\n), "spec-tags")
+    diagnostics = buffer.syntax.not_nil!.diagnostics
+    diagnostics.last.should eq(SyntaxDiagnostic.new(Coord.new(0, 18)...Coord.new(0, 22), :hint, "null value"))
+    diagnostics.first.severity.should eq(TreeSitter::Diagnostic::Severity::Error)
+    buffer.syntax.not_nil!.diagnostics(syntax_errors: nil).map(&.message).should eq(["null value"])
+  end
+end
+
+describe "Syntax#symbols" do
+  it "lists the locals definitions without a tags query" do
+    symbols = json_buffer(%({"a": {"b": "x"}, "c": "y"}\n)).syntax.not_nil!.symbols
+    symbols.map { |symbol| {symbol.name, symbol.kind, span(symbol.range)} }
+      .should eq([{"a", "key", {0, 1, 0, 4}}, {"b", "key", {0, 7, 0, 10}}, {"c", "key", {0, 18, 0, 21}}])
+  end
+
+  it "outlines the tags definitions" do
+    symbols = json_buffer(%({"f": "g", "g": 1}\n), "spec-tags").syntax.not_nil!.symbols
+    symbols.map { |symbol| {symbol.name, symbol.kind, span(symbol.name_range)} }
+      .should eq([{ %("f"), "function", {0, 1, 0, 4} }, { %("g"), "function", {0, 11, 0, 14} }])
+  end
+end
+
+describe "Syntax#selection_ranges" do
+  it "grows from the named node at a position" do
+    ranges = json_buffer(%({"a": [1, 2]}\n)).syntax.not_nil!.selection_ranges(Coord.new(0, 7))
+    ranges.first(3).map { |range| span(range) }.should eq([{0, 7, 0, 8}, {0, 6, 0, 12}, {0, 1, 0, 12}])
+  end
+end
+
+describe "Syntax#folds without a folds query" do
+  it "folds multi-line named nodes" do
+    buffer = json_buffer("{\n  \"a\": [\n    1\n  ]\n}\n", "spec-tags")
+    buffer.syntax.not_nil!.folds.should eq([LineCount.new(0)...LineCount.new(5), LineCount.new(1)...LineCount.new(4)])
+  end
+end
+
+describe SyntaxIndex do
+  it "resolves names across buffers and files" do
+    root = File.tempname("calamus-index")
+    Dir.mkdir_p(root)
+    library = File.join(File.realpath(root), "lib.json")
+    File.write(library, %({\n  // Adds two numbers.\n  "add": "sub",\n  "sub": 1\n}\n))
+    begin
+      editor = Editor.new
+      SyntaxLanguage.register(SyntaxLanguage["spec-tags"], "json")
+      index = editor.syntax_index
+      index.roots = [root]
+      main = tags_buffer(editor, "main", %({"main": "add", "go": "add"}\n))
+      at = Coord.new(0, 10)
+
+      index.definitions(main, at).map { |found| {found.path, span(found.range)} }.should eq([{library, {2, 2, 2, 7}}])
+      index.references(main, at).map { |found| {found.path, span(found.range)} }
+        .should eq([{"main", {0, 9, 0, 14}}, {"main", {0, 22, 0, 27}}, {library, {2, 2, 2, 7}}])
+      index.references(main, at, definitions: false).size.should eq(2)
+      index.hover(main, at).map(&.docs).should eq(["Adds two numbers."])
+      index.symbols("SB").map { |name, kind, _| {name, kind} }.should eq([{ %("sub"), "function" }])
+      index.callers(main, at).map { |call| {call.name, call.calls.map { |found| span(found.range) }} }
+        .should eq([{ %("main"), [{0, 9, 0, 14}] }, { %("go"), [{0, 22, 0, 27}] }])
+      index.rename_range(main, at).try { |range| span(range) }.should eq({0, 9, 0, 14})
+      index.rename(main, at, %("plus")).not_nil!.keys.sort.should eq([library, "main"])
+
+      view = editor.open_view(main)
+      view.selections = SelectionList.new(main, Selection.new(at))
+      view.run(Actions::GotoDefinition.new)
+      view.buffer.path.should eq(library)
+      view.selections.describe.should eq("3.3,3.7")
+      editor.syntax_index.callees(view.buffer, Coord.new(2, 3)).map { |call| {call.name, span(call.calls[0].range)} }
+        .should eq([{ %("sub"), {2, 9, 2, 14} }])
+
+      view.buffer = main
+      view.selections = SelectionList.new(main, Selection.new(at))
+      view.run(Actions::Rename.new(%("plus")))
+      main.to_s.should eq(%({"main": "plus", "go": "plus"}\n))
+      editor.buffers[library].to_s.should contain(%("plus": "sub"))
+    ensure
+      SyntaxLanguage.unregister("json")
+      FileUtils.rm_rf(root)
+    end
+  end
+
+  it "raises when there is no definition" do
+    editor = Editor.new
+    view = editor.open_view(tags_buffer(editor, "lone", %({"a": "zzz"}\n)))
+    view.selections = SelectionList.new(view.buffer, Selection.new(Coord.new(0, 8)))
+    expect_raises(ActionError, "no definition found") { view.run(Actions::GotoDefinition.new) }
+  end
+end
+
+describe "BufferManager#open with syntax" do
+  it "sets the filetype from the file name" do
+    path = File.tempname("calamus-filetype", ".json")
+    File.write(path, "{}\n")
+    begin
+      editor = Editor.new
+      editor.buffers.open(path)[Options::FILETYPE].should eq("json")
+    ensure
+      File.delete(path)
+    end
   end
 end

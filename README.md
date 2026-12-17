@@ -123,7 +123,7 @@ names its key. Enum arguments accept symbols.
 | Insert mode | `EnterInsert`, `Type`, `EraseBefore`, `EraseAfter`, `MoveInsertCursor`, `InsertRegister`, `ExitInsert`, `RepeatLastInsert`, `CommitUndoGroup`, `UpdateCompletion`, `ExplicitComplete`, `SelectCandidate`, `ToggleAutoComplete` |
 | Search | `Search`, `SearchNext`, `SelectMatches`, `SplitMatches`, `KeepMatching`, `UseSelectionAsPattern` |
 | History, registers, buffers | `Undo`, `MoveInHistory`, `UndoSelections`, `SaveSelections`, `RestoreSelections`, `PushJump`, `JumpBackward`, `JumpForward`, `ToggleMacroRecording`, `ReplayMacro`, `SwitchBuffer`, `GotoLastBuffer`, `GotoFile` |
-| Syntax (`calamus/syntax`) | `SelectNode`, `ExpandNode`, `ShrinkNode`, `SelectChildren`, `SelectSibling`, `SelectMatchingNode`, `SelectTextObject`, `GotoTextObject`, `SelectReferences`, `DeleteNode`, `RaiseNode`, `SwapNode`, `IndentByTree` |
+| Syntax (`calamus/syntax`) | `SelectNode`, `ExpandNode`, `ShrinkNode`, `SelectChildren`, `SelectSibling`, `SelectMatchingNode`, `SelectTextObject`, `GotoTextObject`, `SelectReferences`, `GotoDefinition`, `Rename`, `DeleteNode`, `RaiseNode`, `SwapNode`, `IndentByTree` |
 
 New actions subclass `Action`:
 
@@ -238,6 +238,9 @@ if syntax = buffer.syntax
   syntax.folds
   syntax.indent(3)
   syntax.text_objects("function")
+  syntax.diagnostics             # => [SyntaxDiagnostic(range, severity, message), …]
+  syntax.symbols                 # => nested SyntaxSymbol outline
+  syntax.selection_ranges(Calamus::Coord.new(1, 2))
   syntax.node(Calamus::Coord.new(1, 2))
 end
 ```
@@ -246,10 +249,25 @@ end
 are `libtree-sitter-<name>.so` libraries in `~/.local/lib`,
 `/usr/local/lib`, `/usr/local/lib64`, `/usr/lib` or `/usr/lib64`; queries
 are read from nvim-treesitter or Helix runtime directories
-(`SyntaxLanguage.directories`). The treesitter shard installs both:
+(`SyntaxLanguage.directories`). `SyntaxLanguage.install("python", "json")`
+downloads prebuilt grammars and queries from the treesitter release; the
+shard's `lib/treesitter/tools/grammars.sh install python json` builds them
+from source. `editor.buffers.open(path)` sets `FILETYPE` from the file name,
+extension or `#!` line when the buffer sets none.
 
-```sh
-lib/treesitter/tools/grammars.sh install python json
+`editor.syntax_index` resolves names across the buffers and the files below
+its `roots` (from `tags.scm` and `locals.scm`):
+
+```crystal
+index = editor.syntax_index
+index.roots = [Dir.current]
+index.definitions(buffer, coord) # => [SyntaxLocation(path, range)]
+index.references(buffer, coord)
+index.hover(buffer, coord)       # => [TreeSitter::Index::Hover(language, line, docs)]
+index.symbols("pars")            # => [{name, kind, SyntaxLocation}]
+index.callers(buffer, coord)     # => [SyntaxCall(name, definition, calls)]
+index.rename(buffer, coord, "new_name") # => {path => [ranges]}
+view.run(Calamus::Actions::GotoDefinition.new, Calamus::Actions::Rename.new("new_name"))
 ```
 
 ## Formats

@@ -23,6 +23,8 @@ module Calamus
     Textobjects
     Indents
     Folds
+    Tags
+    Diagnostics
 
     # Returns the query file's name, such as `"highlights.scm"`.
     def file_name : String
@@ -276,6 +278,7 @@ module Calamus
     getter directories : Array(QueryDirectory)
 
     @queries = {} of QueryKind => LanguageQuery | TreeSitter::QueryError | Nil
+    @tags : TreeSitter::TagsConfiguration | TreeSitter::QueryError | Nil | Bool = false
 
     # Creates the language *name* of *grammar*, reading its queries from
     # *directories*.
@@ -337,6 +340,37 @@ module Calamus
       result = @queries.put_if_absent(kind) { compile(kind) }
       raise result if result.is_a?(TreeSitter::QueryError)
       result
+    end
+
+    # Returns the tags configuration of the language's `tags.scm` (with its
+    # `locals.scm`), or `nil` when no directory holds a tags query. Raises
+    # `TreeSitter::QueryError` when the files do not compile.
+    def tags : TreeSitter::TagsConfiguration?
+      if (result = @tags).is_a?(Bool)
+        result = @tags = begin
+          query_source(:tags).try do |source, _|
+            TreeSitter::TagsConfiguration.new(@grammar, source, query_source(:locals).try(&.[0]) || "")
+          end
+        rescue error : TreeSitter::QueryError
+          error
+        end
+      end
+      raise result if result.is_a?(TreeSitter::QueryError)
+      result
+    end
+
+    # Installs the prebuilt grammars and queries *names* from the
+    # treesitter release matching the shard, into the directories
+    # `TreeSitter::Language.directories` and `.directories` read by default,
+    # and returns their states. Languages already loaded under those names
+    # load again on next use.
+    #
+    # Raises `TreeSitter::GrammarPacks::Error` when the release index
+    # cannot be read or a name is not released for this platform.
+    def self.install(*names : String, force : Bool = false) : Array(TreeSitter::GrammarPacks::Status)
+      statuses = TreeSitter::GrammarPacks::Installer.new.install(names.to_a, force: force)
+      statuses.each { |status| unregister(status.name) }
+      statuses
     end
 
     # Returns the combined source of the query of *kind* and the convention
