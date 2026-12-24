@@ -303,11 +303,12 @@ module Calamus
     #
     # The result aims for that column so further vertical moves keep it.
     # Lines are clamped to the buffer; tabs advance to the next multiple of
-    # *tabstop*.
-    def offset_coord(coord : CoordAndTarget, offset : LineCount | Int, tabstop : ColumnCount | Int) : CoordAndTarget
+    # *tabstop*. The result stays before the newline of a shorter line unless
+    # *line_end* is true.
+    def offset_coord(coord : CoordAndTarget, offset : LineCount | Int, tabstop : ColumnCount | Int, *, line_end : Bool = false) : CoordAndTarget
       tabstop = ColumnCount.new(tabstop)
       column = coord.target == -1 ? column(coord.coord, tabstop) : coord.target
-      avoid_eol = column < MAX_COLUMN
+      avoid_eol = !line_end && column < MAX_COLUMN
       line = (coord.line + offset).clamp(0, line_count.to_i - 1)
       max_byte = line_length(line) - 1
       max_column = column(Coord.new(line, max_byte), tabstop)

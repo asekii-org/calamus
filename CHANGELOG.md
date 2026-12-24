@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.2.3] - 2026-12-24
+
+### Fixed
+
+- let insert mode up and down reach line ends
+
 ## [0.2.1] - 2026-12-21
 
 ### Changed

@@ -134,10 +134,11 @@ module Calamus
     # unless *extend* is true.
     #
     # Cursors keep the display column they aim for, with tabs reaching the
-    # next multiple of *tabstop*. Overlapping selections are merged.
-    def move_cursors(offset : LineCount, *, tabstop : ColumnCount | Int = 8, extend extending : Bool = false) : Nil
+    # next multiple of *tabstop*. They stay before the newline of a shorter
+    # line unless *line_end* is true. Overlapping selections are merged.
+    def move_cursors(offset : LineCount, *, tabstop : ColumnCount | Int = 8, extend extending : Bool = false, line_end : Bool = false) : Nil
       map! do |sel|
-        cursor = @buffer.offset_coord(sel.cursor_and_target, offset, tabstop)
+        cursor = @buffer.offset_coord(sel.cursor_and_target, offset, tabstop, line_end: line_end)
         sel.moved(extending ? sel.anchor : cursor.coord, cursor)
       end
     end

@@ -151,7 +151,8 @@ module Calamus
     # Moves each cursor by *count* characters or lines, or to its line
     # begin or end, collapsing the selections, and fires `InsertMove`.
     # Kakoune `<left>`, `<right>`, `<up>`, `<down>`, `<home>` and `<end>`
-    # in insert mode.
+    # in insert mode. Moves by lines can end after the last character of a
+    # line.
     #
     # Raises `ActionError` outside insert mode.
     record MoveInsertCursor < Action, motion : InsertMotion, count : Int32 = 1 do
@@ -166,8 +167,8 @@ module Calamus
         case @motion
         in .left?  then list.move_cursors(CharCount.new(-count))
         in .right? then list.move_cursors(CharCount.new(count))
-        in .up?    then list.move_cursors(LineCount.new(-count), tabstop: view[Options::TABSTOP])
-        in .down?  then list.move_cursors(LineCount.new(count), tabstop: view[Options::TABSTOP])
+        in .up?    then list.move_cursors(LineCount.new(-count), tabstop: view[Options::TABSTOP], line_end: true)
+        in .down?  then list.move_cursors(LineCount.new(count), tabstop: view[Options::TABSTOP], line_end: true)
         in .line_begin?
           list.map! { |sel| Selection.new(Coord.new(sel.cursor.line)) }
         in .line_end?

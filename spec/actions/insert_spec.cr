@@ -174,8 +174,20 @@ describe "insert actions" do
     view.run(Actions::MoveInsertCursor.new(:line_end))
     cursors_of(view).should eq [sel(1, 4)]
     view.run(Actions::MoveInsertCursor.new(:up))
-    cursors_of(view).should eq [sel(0, 3)]
+    cursors_of(view).should eq [sel(0, 4)]
     events.should eq ["begin Insert", "move Left", "move Right", "move Down", "move LineBegin", "move LineEnd", "move Up"]
+  end
+
+  it "moves the cursors onto line ends in insert mode" do
+    view = insert_view("%(a)bcdef\nab\n\nabcdef\n")
+    view.run(Actions::EnterInsert.new(:append_at_line_end))
+    cursors_of(view).should eq [sel(0, 6)]
+    [{1, 2}, {2, 0}, {3, 6}, {3, 6}].each do |(line, column)|
+      view.run(Actions::MoveInsertCursor.new(:down))
+      cursors_of(view).should eq [sel(line, column)]
+    end
+    view.run(Actions::MoveInsertCursor.new(:up, 2))
+    cursors_of(view).should eq [sel(1, 2)]
   end
 
   it "inserts register values per selection" do

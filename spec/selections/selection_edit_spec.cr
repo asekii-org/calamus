@@ -159,6 +159,15 @@ describe SelectionList do
       list.move_cursors(LineCount.new(-2), extend: true)
       list.main.should eq(sel(2, 4, 0, 4))
     end
+
+    it "moves by lines onto line ends only when asked to" do
+      list = SelectionList.new(Buffer.new("abcdef\nab\n"), sel(0, 4))
+      list.move_cursors(LineCount.new(1))
+      list.main.cursor.should eq(Coord.new(1, 1))
+      list = SelectionList.new(Buffer.new("abcdef\nab\n"), sel(0, 4))
+      list.move_cursors(LineCount.new(1), line_end: true)
+      list.main.cursor.should eq(Coord.new(1, 2))
+    end
   end
 
   describe "#begin_insert" do
