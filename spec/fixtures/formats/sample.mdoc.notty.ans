@@ -1,0 +1,19 @@
+
+  # SAMPLE(1)
+  
+  # NAME
+  
+  **sample** — show a sample
+  
+  # SYNOPSIS
+  
+  **sample** [**-a**] *file*
+  
+  # DESCRIPTION
+  
+  The **sample** utility shows *file*.
+  
+  **-a**
+  * Show all entries.
+  
+

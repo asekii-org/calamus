@@ -1,0 +1,3 @@
+# Byte-exact renderer fixtures, compared as they are by the specs.
+spec/fixtures/markdown/* -whitespace
+spec/fixtures/formats/* -whitespace

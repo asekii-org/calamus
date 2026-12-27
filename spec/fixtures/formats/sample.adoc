@@ -1,0 +1,24 @@
+= Guide
+:author: me
+
+== Install
+
+Run *this* and `that`.
+
+[source,go]
+----
+x := 1
+----
+
+NOTE: careful.
+
+* a
+** b
+
+Term:: def
+
+|===
+|A |B
+
+|1 |2
+|===

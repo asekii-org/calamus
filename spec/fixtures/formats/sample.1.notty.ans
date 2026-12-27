@@ -1,0 +1,24 @@
+
+  # SAMPLE(1)
+  
+  # NAME
+  
+  sample - show a sample
+  
+  # SYNOPSIS
+  
+  **sample** [*OPTION*]... *FILE*
+  
+  # OPTIONS
+  
+  **-a**, **--all**
+  * show all entries
+  
+  **-q**
+  * be quiet
+  
+  
+  # EXAMPLE
+  
+    sample -a notes.txt
+
