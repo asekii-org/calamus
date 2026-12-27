@@ -135,6 +135,9 @@ module Calamus
       property footer_keys : Array(Widgets::Binding) = FOOTER
       # Returns replacement footer text, or nil to use the usual footer.
       property footer_override : Proc(String?)? = nil
+
+      # Returns whether prompts use the terminal's own cursor instead of a drawn one.
+      property? terminal_cursor : Bool = false
       # Ranges of content lines, from 0, that show in a box of at most `#fold_height` rows scrolling with the
       # cursor; a change shows with the next `#content=`.
       property folds = [] of Range(Int32, Int32)
@@ -319,6 +322,12 @@ module Calamus
         row && row.line >= 0 ? VTUtil::PointerShape::Text : VTUtil::PointerShape::Default
       end
 
+      # Returns the terminal's cursor in the open prompt, or `nil`.
+      def text_cursor : TUIUtil::TextCursor?
+        return if @prompt.nil? || @help_pane.open?
+        @input.text_cursor.try(&.offset(1, @term_height - 1))
+      end
+
       private def footer : String
         if prompt = @prompt
           line = " " + @input.view
@@ -448,7 +457,7 @@ module Calamus
       end
 
       private def open_prompt(cmd : TextEditUtil::Keys::Ask | Command, count : Int32) : Nil
-        @input = Widgets::PromptInput.new
+        @input = Widgets::PromptInput.new(Widgets::Cursor.new(terminal: terminal_cursor?))
         @input.prompt = cmd.is_a?(TextEditUtil::Keys::Ask) ? cmd.label : ":"
         @input.prompt_style = Style.new.foreground("240")
         @input.focus

@@ -10,7 +10,10 @@ module Calamus::Widgets
     property text_style : Style = Style.new
     property char : String = " "
 
-    def initialize(mode : Mode = Mode::Blink)
+    # Returns whether the terminal's own cursor marks the place, so none is drawn.
+    property? terminal : Bool = false
+
+    def initialize(mode : Mode = Mode::Blink, *, @terminal : Bool = false)
       @blink = TUIUtil::Blink.new(mode)
     end
 
@@ -40,8 +43,21 @@ module Calamus::Widgets
       @blink.update(msg)
     end
 
+    # Returns the terminal's cursor for a place *x* cells right and *y* lines
+    # down, a bar with *bar* and else a block, or `nil` when `#terminal?` is
+    # false or the cursor is hidden.
+    def at(x : Int32, y : Int32, *, bar : Bool = false) : TUIUtil::TextCursor?
+      return unless terminal?
+      shape = case mode
+              in .blink?  then bar ? TUIUtil::TextCursor::Shape::BlinkingBar : TUIUtil::TextCursor::Shape::BlinkingBlock
+              in .static? then bar ? TUIUtil::TextCursor::Shape::Bar : TUIUtil::TextCursor::Shape::Block
+              in .hide?   then return
+              end
+      TUIUtil::TextCursor.new(x, y, shape)
+    end
+
     def view : String
-      return @text_style.inline.render(@char) unless @blink.visible?
+      return @text_style.inline.render(@char) if terminal? || !@blink.visible?
       @style.inline.reverse.render(@char)
     end
   end

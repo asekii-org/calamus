@@ -74,6 +74,12 @@ in `.gz` are unpacked for reading only.
 | `u` `U`         | undo, redo                           |
 | `Q` `q`         | record and replay a macro            |
 
+### Drag and drop
+
+In terminals with kitty's drag and drop protocol (kitty 0.47 or newer), drop
+files on Calamus to open them. Text dropped on the raw view is inserted at the
+pointer.
+
 ### Commands
 
 | Command             | Does                                        |
@@ -126,7 +132,7 @@ require "calamus"
 
 app = Calamus::App.new(Path[Dir.current], theme: "dark")
 app.open("notes.md", line: 12)
-Calamus::TUI::Program.new(app, alt_screen: true, mouse: true).run
+Calamus::TUI::Program.new(app, alt_screen: true, mouse: true, drops: true).run
 ```
 
 Only the editor widget, with a key of its own:

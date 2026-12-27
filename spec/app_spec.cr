@@ -39,6 +39,11 @@ private def screen(app) : String
   Drive.lines(app).join('\n')
 end
 
+private def drop(app, x : Int32, y : Int32, mime : String, data : String) : Nil
+  app.update(Calamus::TUI::DragMsg.new(:dropped, x, y, [mime]))
+  app.update(Calamus::TUI::DropDataMsg.new(mime, data.to_slice))
+end
+
 describe Calamus::App do
   it "fills the screen exactly" do
     with_file(DOCUMENT) do |path, dir|
@@ -360,6 +365,93 @@ describe Calamus::App do
     it "names the line that failed" do
       app = Calamus::App.new(Path[Dir.tempdir])
       expect_raises(Calamus::Error, /\Aline 2: /) { app.configure("set wrap on\nnonsense\n") }
+    end
+  end
+
+  describe "#text_cursor" do
+    it "follows the main cursor and turns into a bar while inserting" do
+      with_file("one\ntwo\n", ".txt") do |path, dir|
+        app = app(dir, path)
+        start = app.text_cursor.should_not be_nil
+        start.shape.should eq(Calamus::TUI::TextCursor::Shape::BlinkingBlock)
+        Drive.press(app, "j", "l")
+        moved = app.text_cursor.should_not be_nil
+        {moved.x, moved.y}.should eq({start.x + 1, start.y + 1})
+        Drive.press(app, "i")
+        app.text_cursor.should_not(be_nil).shape.should eq(Calamus::TUI::TextCursor::Shape::BlinkingBar)
+      end
+    end
+
+    it "leaves the cell behind the bar unstyled while inserting" do
+      with_file("one\n", ".txt") do |path, dir|
+        app = app(dir, path)
+        selected = "\e[97;44mo"
+        app.view.should contain(selected)
+        Drive.press(app, "i")
+        app.view.should_not contain(selected)
+      end
+    end
+
+    it "moves to the command line" do
+      with_file("one\n", ".txt") do |path, dir|
+        app = app(dir, path)
+        Drive.press(app, ":")
+        type(app, "ab")
+        cursor = app.text_cursor.should_not be_nil
+        {cursor.x, cursor.y}.should eq({3, 19})
+      end
+    end
+
+    it "is hidden in the rendered view" do
+      with_file(DOCUMENT) do |path, dir|
+        app = app(dir, path)
+        Drive.press(app, "alt+r")
+        app.rendered?.should be_true
+        app.text_cursor.should be_nil
+      end
+    end
+  end
+
+  describe "drops" do
+    it "opens dropped files and shows the first" do
+      with_file("one\n", ".txt") do |path, dir|
+        first = File.join(dir, "a b.txt")
+        second = File.join(dir, "second.txt")
+        File.write(first, "first\n")
+        File.write(second, "second\n")
+        app = app(dir, path)
+        drop(app, 5, 0, "text/uri-list", Calamus::TUI::DragDrop.uri_list([first, second]))
+        app.buffer.to_s.should eq("first\n")
+        command(app, "bn")
+        app.buffer.to_s.should eq("second\n")
+      end
+    end
+
+    it "inserts dropped text at the pointer" do
+      with_file("one\ntwo\n", ".txt") do |path, dir|
+        app = app(dir, path)
+        start = app.text_cursor.should_not be_nil
+        drop(app, start.x + 1, start.y + 1, "text/plain", "XY")
+        app.buffer.to_s.should eq("one\ntXYwo\n")
+      end
+    end
+
+    it "leaves the buffer alone when text lands on the rendered view" do
+      with_file(DOCUMENT) do |path, dir|
+        app = app(dir, path)
+        Drive.press(app, "alt+r")
+        app.update(Calamus::TUI::DragMsg.new(:dropped, 3, 3, ["text/plain"]))
+        app.buffer.to_s.should eq(DOCUMENT)
+      end
+    end
+
+    it "reports a drop without local files" do
+      with_file("one\n", ".txt") do |path, dir|
+        app = app(dir, path)
+        drop(app, 5, 0, "text/uri-list", "https://example.org/\r\n")
+        app.buffer.to_s.should eq("one\n")
+        screen(app).should contain("no local files dropped")
+      end
     end
   end
 end

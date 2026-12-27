@@ -275,6 +275,31 @@ module Calamus::Widgets
       0 <= y - @styles.base.frame_top < text_height ? VTUtil::PointerShape::Text : VTUtil::PointerShape::Default
     end
 
+    # Returns the terminal's cursor at the main cursor or in the open prompt,
+    # or `nil` when it is out of view or the cursor is drawn.
+    def text_cursor : TUIUtil::TextCursor?
+      left, top = @styles.base.frame_left, @styles.base.frame_top
+      if prompt = @prompt
+        return unless show_status?
+        return prompt.input.text_cursor.try(&.offset(left, top + text_height))
+      end
+      return unless focused? && @cursor.terminal?
+      arrange
+      place = @layout.place(main.cursor)
+      return unless y = visible_rows.index(place)
+      x = cursor_offset(place) - @left
+      return unless 0 <= x <= text_width
+      @cursor.at(left + gutter_width + x, top + y, bar: inserting?)
+    end
+
+    # Inserts *text* at the place *x* cells right and *y* lines down in the view.
+    def drop(text : String, x : Int32, y : Int32) : TUI::Cmd?
+      arrange
+      select_range(coord_at(x - @styles.base.frame_left - gutter_width,
+        (y - @styles.base.frame_top).clamp(0, text_height - 1)))
+      paste(text, TUI::PasteMsg.new(text))
+    end
+
     private def buffer : TextEditUtil::Buffer
       @session.buffer
     end
@@ -407,7 +432,7 @@ module Calamus::Widgets
 
     private def ask(ask : TextEditUtil::Keys::Ask, count : Int32) : TUI::Cmd?
       if !ask.jump?
-        input = PromptInput.new
+        input = PromptInput.new(Cursor.new(@cursor.mode, terminal: @cursor.terminal?))
         input.prompt = ask.label
         input.prompt_style = Style.new.foreground("240")
         @prompt = Prompt.new(ask, count, input)
@@ -787,6 +812,7 @@ module Calamus::Widgets
         break if cell.col + cell.width > stop
 
         overlay = overlays.try(&.[index]) || Overlay::None
+        overlay = Overlay::None if overlay.cursor? && bare_cursor?
         look = colors.try(&.[index]) || ""
         look += looks[overlay]? || ""
         if look != active || overlay.cursor?
@@ -810,6 +836,11 @@ module Calamus::Widgets
       end
       io << Ansi::RESET unless active.empty?
       io << " " * Math.max(stop - col, 0)
+    end
+
+    # Whether the terminal's bar stands alone before the main cursor's cell.
+    private def bare_cursor? : Bool
+      @cursor.terminal? && inserting? && main.min == main.max
     end
 
     private def cell_text(cell : TextEditUtil::Layout::Cell, bytes : Bytes, width : Int32) : String
