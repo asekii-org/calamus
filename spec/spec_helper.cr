@@ -1,4 +1,5 @@
 require "spec"
+require "tuiutil/spec"
 require "../src/calamus/render"
 require "../src/calamus/widgets/editor"
 require "../src/calamus/pager"

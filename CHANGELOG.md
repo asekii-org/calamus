@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.7.0] - 2026-12-27
+
+### Added
+
+- match the theme to the terminal's background
+
 ## [0.6.2] - 2026-12-27
 
 ### Fixed

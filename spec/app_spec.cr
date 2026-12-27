@@ -392,6 +392,47 @@ describe Calamus::App do
     end
   end
 
+  describe "the auto theme" do
+    light = TUIUtil::ColorsMsg.new(TUIUtil::Color.rgb(255, 255, 255), TUIUtil::Color.rgb(0, 0, 0))
+    dark = TUIUtil::ColorsMsg.new(TUIUtil::Color.rgb(0, 0, 0), TUIUtil::Color.rgb(255, 255, 255))
+
+    it "follows the terminal in both views" do
+      with_file(DOCUMENT) do |path, dir|
+        app = Calamus::App.new(Path[dir], paging: true)
+        app.open(path)
+        test = TUIUtil::Test.new(app, 60, 20, alt_screen: true)
+        app.theme.should eq("dark")
+        x, y = test.find("Middle").should_not be_nil
+        before = test.cell(x, y).fg
+        test.send(light)
+        app.theme.should eq("light")
+        app.editor.theme.should eq("light")
+        test.cell(x, y).fg.should_not eq(before)
+        test.send(dark)
+        test.cell(x, y).fg.should eq(before)
+      end
+    end
+
+    it "gives way to a chosen theme until it is set again" do
+      app = Calamus::App.new(Path[Dir.tempdir])
+      app.configure("set theme dracula\n")
+      app.update(light)
+      app.theme.should eq("dracula")
+      app.configure("set theme auto\n")
+      app.theme.should eq("light")
+      app = Calamus::App.new(Path[Dir.tempdir], theme: "dark")
+      app.update(light)
+      app.theme.should eq("dark")
+    end
+
+    it "stays when a theme cannot be used" do
+      app = Calamus::App.new(Path[Dir.tempdir])
+      expect_raises(Calamus::Error) { app.theme = "nope" }
+      app.update(light)
+      app.theme.should eq("light")
+    end
+  end
+
   describe "#text_cursor" do
     it "follows the main cursor and turns into a bar while inserting" do
       with_file("one\ntwo\n", ".txt") do |path, dir|

@@ -1,5 +1,5 @@
 name: calamus
-version: 0.6.2
+version: 0.7.0
 
 authors:
   - shpeckman
@@ -27,7 +27,7 @@ dependencies:
     version: "~> 0.14.3"
   tuiutil:
     github: asekii-org/tuiutil
-    version: "~> 0.5.1"
+    version: "~> 0.7.0"
   unicodeutil:
     github: asekii-org/unicodeutil
     version: "~> 0.2.1"
