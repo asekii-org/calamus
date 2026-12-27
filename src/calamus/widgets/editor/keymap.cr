@@ -11,6 +11,10 @@ module Calamus::Widgets
       # Waits for the key of a view motion.
       View
       Wrap
+      # Closes or opens the fold at the cursor.
+      ToggleFold
+      CloseFolds
+      OpenFolds
       # Waits for the register that the next key uses.
       Register
       # Copies the selections to the system clipboard.
@@ -228,6 +232,9 @@ module Calamus::Widgets
           Entry.new(%w(ctrl+y), "", "", Command::LineUp),
           Entry.new(%w(v), "v ‹ctbjkhl›", "center, top, bottom, scroll", Command::View),
           Entry.new(%w(ctrl+w), "ctrl+w", "wrap", Command::Wrap),
+          Entry.new(%w(alt+z), "alt+z", "close / open the fold", Command::ToggleFold),
+          Entry.new(%w(-), "- +", "close / open all folds", Command::CloseFolds),
+          Entry.new(%w(+), "", "", Command::OpenFolds),
         ]
       end
 

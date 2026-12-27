@@ -38,11 +38,15 @@ module Calamus::Widgets
     # Most columns the completion list takes.
     MAX_CANDIDATE_WIDTH = 40
 
+    # Columns of the fold markers beside the line numbers, a blank included.
+    FOLD_WIDTH = 2
+
     # The look of an editor.
     record Styles,
       base : Style = Style.new,
       line_number : Style = Style.new.foreground("7"),
       cursor_line_number : Style = Style.new.foreground("240"),
+      fold : Style = Style.new.foreground("240"),
       end_of_buffer : Style = Style.new.foreground("0"),
       added : Style = Style.new.foreground("2"),
       changed : Style = Style.new.foreground("3"),
@@ -77,7 +81,7 @@ module Calamus::Widgets
       effect : TextEditUtil::Keys::CharAct | TextEditUtil::Keys::Ask | Command, count : Int32
 
     # The colors of the lines on screen, one style prefix per cell.
-    private record Colors, key : {Int32, Int32, Int32, UInt64}, lines : Hash(Int32, Array(String))
+    private record Colors, key : {Int32, Array(Range(Int32, Int32)), UInt64}, lines : Hash(Int32, Array(String))
 
     private record Marks, key : {Int32, Int32}, lines : Hash(Int32, Mark)
 
@@ -90,6 +94,9 @@ module Calamus::Widgets
     getter? soft_wrap : Bool = true
     property keymap : Keymap
     property styles : Styles = Styles.new
+
+    # Whether the gutter shows line numbers, with a marker at each line that starts a fold. A press on a marker
+    # closes or opens its fold.
     property? show_line_numbers : Bool = true
 
     # Whether lines changed since the last `#mark_saved` get a mark.
@@ -106,6 +113,9 @@ module Calamus::Widgets
     @left = 0
     @shown : TextEditUtil::Buffer
     @saved = {} of TextEditUtil::Buffer => Int32
+    @folds = {} of TextEditUtil::Buffer => Folds
+    # The hidden lines the layout was given last.
+    @hidden : Array(Range(Int32, Int32))?
     @colors : Colors?
     @marks : Marks?
     @highlighter : Markdown::Highlighter?
@@ -121,6 +131,7 @@ module Calamus::Widgets
       @layout = TextEditUtil::Layout.new(@shown)
       @saved.compare_by_identity
       @saved[@shown] = @shown.timestamp.to_i
+      @folds.compare_by_identity
     end
 
     # Returns an editor of *text*.
@@ -151,6 +162,7 @@ module Calamus::Widgets
       buffer.replace(TextEditUtil::Coord.new(0, 0)...buffer.end_coord, text.ends_with?('\n') ? text : "#{text}\n")
       @session.run(TextEditUtil::Actions::CommitUndoGroup.new)
       select_range(TextEditUtil::Coord.new(0, 0))
+      folds.open_all
       @top = {0, 0}
       @left = 0
       text
@@ -198,12 +210,15 @@ module Calamus::Widgets
     end
 
     # Moves the cursor to *line* and the character *column*, both counted from 0, and scrolls the line to the top.
+    # Opens the folds that hide it.
     def goto_line(line : Int32, column : Int32 = 0) : Nil
       arrange
       line = line.clamp(0, @layout.line_count - 1)
       text = buffer[line].chomp
       column = column.clamp(0, Math.max(text.size - 1, 0))
       select_range(TextEditUtil::Coord.new(line, text.char_index_to_byte_index(column) || 0))
+      # Opens the fold around the line first.
+      arrange
       @top = @layout.clamp({line, 0})
     end
 
@@ -272,6 +287,8 @@ module Calamus::Widgets
     end
 
     def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
+      arrange
+      return VTUtil::PointerShape::Pointer if marker_at(x - @styles.base.frame_left, y - @styles.base.frame_top)
       0 <= y - @styles.base.frame_top < text_height ? VTUtil::PointerShape::Text : VTUtil::PointerShape::Default
     end
 
@@ -321,8 +338,13 @@ module Calamus::Widgets
     private def gutter_width : Int32
       width = show_changes? ? 1 : 0
       width += number_width + 1 if show_line_numbers?
+      width += FOLD_WIDTH if fold_markers?
       # A gutter that leaves no room for text is not drawn.
       width + 2 > inner_width ? 0 : width
+    end
+
+    private def fold_markers? : Bool
+      show_line_numbers? && folds.available?
     end
 
     private def number_width : Int32
@@ -337,6 +359,9 @@ module Calamus::Widgets
     # Brings the layout up to date with the buffer, which others may change.
     private def arrange : Nil
       show_buffer unless @shown.same?(buffer)
+      folds.update(typing: inserting?)
+      hide_folded
+      reveal_selections
       @layout.prepare(text_width, soft_wrap?, @session[TextEditUtil::Options::TABSTOP].to_i)
       @top = @layout.clamp(@top)
     end
@@ -348,6 +373,7 @@ module Calamus::Widgets
       @saved[@shown] ||= @shown.timestamp.to_i
       @colors = nil
       @marks = nil
+      @hidden = nil
       @top = {0, 0}
       @left = 0
     end
@@ -373,6 +399,139 @@ module Calamus::Widgets
       elsif cell.col + cell.width > @left + text_width
         @left = cell.col + cell.width - text_width
       end
+    end
+
+    # Folds
+
+    private def folds : Folds
+      @folds[buffer] ||= Folds.new(buffer)
+    end
+
+    private def hide_folded : Nil
+      hidden = folds.hidden
+      return if hidden.same?(@hidden)
+      @hidden = @layout.hidden = hidden
+    end
+
+    # Opens the folds that hide an end of a selection.
+    private def reveal_selections : Nil
+      return if @layout.hidden.empty?
+      @session.selections.each do |selection|
+        {selection.anchor, selection.cursor}.each do |coord|
+          line = coord.line.to_i
+          folds.reveal(line) if @layout.hidden?(line)
+        end
+      end
+      hide_folded
+    end
+
+    private def toggle_fold(line : Int32) : Nil
+      if folds.closed?(line)
+        folds.open(line)
+      elsif fold = folds.at?(line)
+        if inserting? && @session.selections.any? { |selection| fold.includes?(selection.cursor.line.to_i) }
+          end_insertion
+          arrange
+        end
+        folds.close(line)
+        leave_folded
+      end
+    end
+
+    # Closes or opens the fold that starts at the cursor's line, or else closes the one around it.
+    private def toggle_fold : Nil
+      arrange
+      line = main.cursor.line.to_i
+      line = folds.around(line) unless folds.closed?(line)
+      line ? toggle_fold(line) : (@message = "no fold here")
+      follow
+    end
+
+    private def close_folds : Nil
+      arrange
+      return @message = "no folds" if folds.empty?
+      folds.close_all
+      leave_folded
+      follow
+    end
+
+    private def open_folds : Nil
+      folds.open_all
+      follow
+    end
+
+    # Moves the selections out of the lines hidden by a fold just closed, to the line that stands for them.
+    private def leave_folded : Nil
+      hide_folded
+      list = @session.selections
+      return unless list.any? { |selection| hidden?(selection.anchor) || hidden?(selection.cursor) }
+      list.map! do |selection|
+        line = selection.cursor.line.to_i
+        cursor = lines_away(selection.cursor_and_target, @layout.shown_line(line) - line)
+        anchor = hidden?(selection.anchor) ? cursor.coord : selection.anchor
+        TextEditUtil::Selection.new(anchor, cursor).as(TextEditUtil::Selection)
+      end
+    end
+
+    private def hidden?(coord : TextEditUtil::Coord) : Bool
+      @layout.hidden?(coord.line.to_i)
+    end
+
+    private def lines_away(from : TextEditUtil::CoordAndTarget, lines : Int32, *, line_end : Bool = false) : TextEditUtil::CoordAndTarget
+      return from if lines == 0
+      buffer.offset_coord(from, lines, @session[TextEditUtil::Options::TABSTOP], line_end: line_end)
+    end
+
+    # Returns the selections *action* leads to when it moves by lines and closed folds are in the text, which count as
+    # one line; nil otherwise.
+    private def move_over_folds(action : TextEditUtil::Action) : TextEditUtil::SelectionList?
+      return unless move = line_move(action)
+      arrange
+      return if @layout.hidden.empty?
+
+      lines, extending, line_end = move
+      list = @session.selections.dup
+      list.map! do |selection|
+        line = selection.cursor.line.to_i
+        cursor = lines_away(selection.cursor_and_target, shown_lines_away(line, lines) - line, line_end: line_end)
+        anchor = extending ? selection.anchor : cursor.coord
+        TextEditUtil::Selection.new(anchor, cursor, captures: selection.captures).as(TextEditUtil::Selection)
+      end
+    end
+
+    # Returns how many lines *action* moves down, whether it extends, and whether it may end behind the last character.
+    private def line_move(action : TextEditUtil::Action) : {Int32, Bool, Bool}?
+      case action
+      when TextEditUtil::Actions::MoveCursor
+        count = Math.max(action.count, 1)
+        case action.direction
+        when .up?   then {-count, action.extend, false}
+        when .down? then {count, action.extend, false}
+        end
+      when TextEditUtil::Actions::MoveInsertCursor
+        count = Math.max(action.count, 1)
+        case action.motion
+        when .up?   then {-count, false, true}
+        when .down? then {count, false, true}
+        end
+      end
+    end
+
+    private def shown_lines_away(line : Int32, count : Int32) : Int32
+      count.abs.times do
+        following = count < 0 ? @layout.line_before(line) : @layout.line_after(line)
+        return line unless following
+        line = following
+      end
+      line
+    end
+
+    # Returns the line whose fold marker is at the cell *x*, *y* inside the frame.
+    private def marker_at(x : Int32, y : Int32) : Int32?
+      return unless fold_markers? && y >= 0
+      return unless 0 < gutter_width - x <= FOLD_WIDTH
+      line, row = visible_rows[y]? || return
+      line if row == 0 && folds.at?(line)
     end
 
     # Keys
@@ -494,7 +653,9 @@ module Calamus::Widgets
     end
 
     private def run(*actions : TextEditUtil::Action) : TUI::Cmd?
+      moved = actions.size == 1 ? move_over_folds(actions.first) : nil
       guard { @session.run(*actions) }
+      @session.selections = moved if moved
       if inserting? && !actions.any? { |action| completes?(action) }
         guard { @session.run(TextEditUtil::Actions::UpdateCompletion.new) }
       end
@@ -526,6 +687,9 @@ module Calamus::Widgets
       in .line_up?           then scroll(-times, drag_cursor: true)
       in .view?, .register?  then @pending = Pending.new(command, count)
       in .wrap?              then self.soft_wrap = !soft_wrap?
+      in .toggle_fold?       then toggle_fold
+      in .close_folds?       then close_folds
+      in .open_folds?        then open_folds
       in .copy?              then return copy
       in .paste_clipboard?   then return Clipboard.paste_cmd
       in .complete_next?     then return candidates? ? select_candidate(1) : run(TextEditUtil::Actions::Type.new(indentation))
@@ -649,10 +813,14 @@ module Calamus::Widgets
     private def mouse(msg : TUI::MouseMsg) : TUI::Cmd?
       return wheel(msg) if msg.wheel?
 
-      msg = msg.at(msg.x - @styles.base.frame_left - gutter_width, msg.y - @styles.base.frame_top)
       arrange
+      msg = msg.at(msg.x - @styles.base.frame_left - gutter_width, msg.y - @styles.base.frame_top)
       if msg.press?
         return unless msg.button.left? && 0 <= msg.y < text_height
+        if line = marker_at(msg.x + gutter_width, msg.y)
+          toggle_fold(line)
+          return arrange
+        end
         start_press(msg)
       end
 
@@ -748,9 +916,9 @@ module Calamus::Widgets
     end
 
     private def draw_rows(rows : Array(TextEditUtil::Layout::Place)) : Array(String)
-      first, last = rows.first[0], rows.last[0]
-      colors = colors(first, last)
-      overlays = overlays(first, last)
+      runs = line_runs(rows)
+      colors = colors(runs)
+      overlays = overlays(runs)
       marks = marks()
       looks = {
         Overlay::Selection       => prefix(@styles.selection),
@@ -770,6 +938,19 @@ module Calamus::Widgets
         end
       end
       lines
+    end
+
+    # Returns the lines of *rows* as runs without a gap, which closed folds leave.
+    private def line_runs(rows : Array(TextEditUtil::Layout::Place)) : Array(Range(Int32, Int32))
+      runs = [] of Range(Int32, Int32)
+      rows.each do |(line, _)|
+        if (last = runs.last?) && line <= last.end + 1
+          runs[-1] = last.begin..line
+        else
+          runs << (line..line)
+        end
+      end
+      runs
     end
 
     # Returns the escape sequence that switches *style* on.
@@ -797,6 +978,17 @@ module Calamus::Widgets
       number = row == 0 ? (line + 1).to_s : ""
       style = line == main.cursor.line.to_i ? @styles.cursor_line_number : @styles.line_number
       io << look(style, number.rjust(number_width)) << ' '
+      return unless fold_markers?
+      marker = folds.closed?(line) ? "▸" : "▾" if row == 0 && folds.at?(line)
+      io << (marker ? look(@styles.fold, marker) : " ") << ' '
+    end
+
+    # Returns what stands behind the last row of a closed fold's first line, or an empty string.
+    private def fold_label(place : TextEditUtil::Layout::Place) : String
+      line, row = place
+      return "" unless folds.closed?(line) && row == @layout.rows(line).size - 1
+      count = folds.at?(line).try(&.size) || 1
+      "⋯ #{count - 1} #{count == 2 ? "line" : "lines"}"
     end
 
     private def draw_text(io : IO, place : TextEditUtil::Layout::Place, colors : Array(String)?, overlays : Array(Overlay)?, looks : Hash(Overlay, String)) : Nil
@@ -835,7 +1027,9 @@ module Calamus::Widgets
         col += width
       end
       io << Ansi::RESET unless active.empty?
-      io << " " * Math.max(stop - col, 0)
+      label = Ansi.truncate(fold_label(place), Math.max(stop - col, 0))
+      io << look(@styles.fold, label) unless label.empty?
+      io << " " * Math.max(stop - col - Ansi.width(label), 0)
     end
 
     # Whether the terminal's bar stands alone before the main cursor's cell.
@@ -853,7 +1047,8 @@ module Calamus::Widgets
       end
     end
 
-    private def overlays(first : Int32, last : Int32) : Hash(Int32, Array(Overlay))
+    private def overlays(runs : Array(Range(Int32, Int32))) : Hash(Int32, Array(Overlay))
+      first, last = runs.first.begin, runs.last.end
       result = {} of Int32 => Array(Overlay)
       main_index = @session.selections.main_index.to_i
       index = 0
@@ -864,10 +1059,12 @@ module Calamus::Widgets
         next if to.line.to_i < first || from.line.to_i > last
 
         cover = is_main ? Overlay::MainSelection : Overlay::Selection
-        (Math.max(from.line.to_i, first)..Math.min(to.line.to_i, last)).each do |line|
-          start = line == from.line.to_i ? from.column.to_i : 0
-          stop = line == to.line.to_i ? to.column.to_i : Int32::MAX
-          paint(result, line, start, stop, cover)
+        runs.each do |run|
+          (Math.max(from.line.to_i, run.begin)..Math.min(to.line.to_i, run.end)).each do |line|
+            start = line == from.line.to_i ? from.column.to_i : 0
+            stop = line == to.line.to_i ? to.column.to_i : Int32::MAX
+            paint(result, line, start, stop, cover)
+          end
         end
         cursor = selection.cursor
         if first <= cursor.line.to_i <= last
@@ -893,21 +1090,23 @@ module Calamus::Widgets
       TextEditUtil::Layout::Row.new(cells, 0, cells.size)
     end
 
-    private def colors(first : Int32, last : Int32) : Hash(Int32, Array(String))
+    private def colors(runs : Array(Range(Int32, Int32))) : Hash(Int32, Array(String))
       none = {} of Int32 => Array(String)
       syntax = buffer.syntax
       return none unless syntax
 
-      key = {buffer.timestamp.to_i, first, last, syntax.object_id}
+      key = {buffer.timestamp.to_i, runs, syntax.object_id}
       if (known = @colors) && known.key == key
         return known.lines
       end
 
       lines = none
-      syntax.highlights(first..last).each do |highlight|
-        style = highlighter.capture(highlight.name)
-        next if style.empty?
-        color(lines, highlight.range, style, first, last)
+      runs.each do |run|
+        syntax.highlights(run).each do |highlight|
+          style = highlighter.capture(highlight.name)
+          next if style.empty?
+          color(lines, highlight.range, style, run.begin, run.end)
+        end
       end
       @colors = Colors.new(key, lines)
       lines

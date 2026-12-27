@@ -44,7 +44,31 @@ private def drop(app, x : Int32, y : Int32, mime : String, data : String) : Nil
   app.update(Calamus::TUI::DropDataMsg.new(mime, data.to_slice))
 end
 
+# Returns what *cmd* writes to the terminal beside the screen.
+private def status(cmd : Calamus::TUI::Cmd?) : String
+  output = IO::Memory.new
+  cmd.try(&.call).as?(TUIUtil::Status::Request).try(&.perform(TUIUtil::Status.new(output)))
+  output.to_s
+end
+
 describe Calamus::App do
+  it "names the shown buffer in the window title, once" do
+    with_file(DOCUMENT) do |path, dir|
+      File.write(File.join(dir, "other.txt"), "x\n")
+      app = app(dir, path)
+      status(Drive.press(app, "j")).should be_empty
+      status(command(app, "e other.txt")).should contain("\e]2;other.txt - calamus\e\\")
+      status(Drive.press(app, "j")).should be_empty
+      status(command(app, "bn")).should contain("\e]2;file.md - calamus\e\\")
+    end
+  end
+
+  it "quits with the plain command" do
+    with_file(DOCUMENT) do |path, dir|
+      Drive.press(app(dir, path), "ctrl+q").should eq(Calamus::TUI::QUIT)
+    end
+  end
+
   it "fills the screen exactly" do
     with_file(DOCUMENT) do |path, dir|
       app = app(dir, path)
@@ -150,10 +174,10 @@ describe Calamus::App do
       Drive.press(app, "i", "X", "esc")
       app.open(path)
       Drive.press(app, "i", "Y", "esc", "ctrl+q")
-      Drive.press(app, "d").should be_nil
+      Drive.press(app, "d").should_not eq(Calamus::TUI::QUIT)
       Drive.press(app, "esc")
-      Drive.press(app, "ctrl+q").should be_nil
-      Drive.press(app, "d").should be_nil
+      Drive.press(app, "ctrl+q").should_not eq(Calamus::TUI::QUIT)
+      Drive.press(app, "d").should_not eq(Calamus::TUI::QUIT)
       Drive.press(app, "d").should eq(Calamus::TUI::QUIT)
     end
   end
