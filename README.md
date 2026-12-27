@@ -48,6 +48,9 @@ man ls | calamus        # read piped text
 
 Piped text opens as in the pager, without its colors.
 
+Without a theme, or with `auto`, calamus uses `dark` or `light` to match the terminal's background, and follows when that
+changes. Terminals that do not tell their colors get `dark`.
+
 The themes are `ascii` (also `notty`), `charm-panther`, `charm-snow-leopard`, `dark`, `dracula`, `light`, `pink` and
 `tokyo-night`. A theme file has the form of those in [`share/styles`](share/styles); JSON works too. Quote hex colors,
 since `#` starts a comment in YAML:
@@ -149,9 +152,9 @@ The whole editor, in your program:
 ```crystal
 require "calamus"
 
-app = Calamus::App.new(Path[Dir.current], theme: "dark")
+app = Calamus::App.new(Path[Dir.current])
 app.open("notes.md", line: 12)
-Calamus::TUI::Program.new(app, alt_screen: true, mouse: true, drops: true).run
+Calamus::TUI::Program.new(app, alt_screen: true, mouse: true, drops: true, colors: true).run
 ```
 
 Only the editor widget, with a key of its own:

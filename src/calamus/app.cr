@@ -12,7 +12,7 @@ module Calamus
   # ```
   # app = Calamus::App.new(Path["/home/me/notes"])
   # app.open("todo.md")
-  # Calamus::TUI::Program.new(app, alt_screen: true, mouse: true, drops: true).run
+  # Calamus::TUI::Program.new(app, alt_screen: true, mouse: true, drops: true, colors: true).run
   # ```
   class App < TUI::Model
     alias Buffer = TextEditUtil::Buffer
@@ -39,6 +39,9 @@ module Calamus
 
     PROMPT_STYLE = Style.new.foreground("212").inline
     ERROR_STYLE  = Style.new.foreground("203").inline
+
+    # The theme that stands for `dark` or `light`, whichever fits the terminal.
+    AUTO_THEME = "auto"
 
     # Extensions of files that have a rendered view whatever their text looks like.
     DOCUMENT_EXTENSIONS = %w(.md .markdown .mdown .mkd .rst .adoc .asciidoc .man .1 .2 .3 .4 .5 .6 .7 .8)
@@ -67,8 +70,12 @@ module Calamus
     # Returns the commands of the `:` line.
     getter commands = Pager::CommandTable.new
 
-    # Returns the theme of both views.
+    # Returns the theme of both views: with `AUTO_THEME`, the one in use.
     getter theme : String
+
+    # Whether the theme follows the terminal, and whether that is dark, as it is taken to be until it tells.
+    @auto : Bool
+    @dark = true
 
     @documents = {} of Buffer => Document
     # Line numbers as `set numbers` chose them; until then only the raw view has them.
@@ -90,8 +97,11 @@ module Calamus
     @title : String? = nil
 
     # Returns a program without files. Relative paths are resolved against *directory* and a leading `~` against
-    # *home*. With *paging*, documents open rendered and `q` quits while nothing is modified.
-    def initialize(@directory : Path, *, @home : Path? = nil, @theme : String = "dark", @paging : Bool = false)
+    # *home*. With *paging*, documents open rendered and `q` quits while nothing is modified. `AUTO_THEME` needs a
+    # program with `colors: true`, else it stays dark.
+    def initialize(@directory : Path, *, @home : Path? = nil, theme : String = AUTO_THEME, @paging : Bool = false)
+      @auto = theme == AUTO_THEME
+      @theme = @auto ? "dark" : theme
       Markdown.styles(@theme)
       @documents.compare_by_identity
       @core = TextEditUtil::Editor.new
@@ -171,6 +181,10 @@ module Calamus
               else
                 forward(msg)
               end
+            when TUI::ColorsMsg
+              @dark = msg.dark?
+              self.theme = AUTO_THEME if @auto
+              nil
             when TUI::DragMsg
               drag(msg)
             when TUI::DropDataMsg
@@ -481,11 +495,18 @@ module Calamus
       end
     end
 
-    # Sets the theme of both views, a bundled name or the path of a YAML theme. Raises `Calamus::Error` when there is
-    # none.
+    # Sets the theme of both views: a bundled name, the path of a YAML theme or `AUTO_THEME`. Raises `Calamus::Error`
+    # when there is none.
     def theme=(theme : String) : String
-      theme = resolve(theme) if theme.includes?('/')
+      auto = theme == AUTO_THEME
+      if auto
+        theme = @dark ? "dark" : "light"
+      elsif theme.includes?('/')
+        theme = resolve(theme)
+      end
       Markdown.styles(theme)
+      @auto = auto
+      return theme if theme == @theme
       @editor.theme = theme
       @theme = theme
       forget_pagers

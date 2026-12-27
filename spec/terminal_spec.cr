@@ -7,10 +7,12 @@ private DOCUMENT = "# Title\n\nSome *styled* words.\n"
 # The program running on a pseudo terminal, and the emulated screen it draws on.
 private class Session
   getter process : Process
+  getter terminal : VTUtil::Terminal
 
   def initialize(@pty : Xpty::Pty, command : String, args : Array(String), dir : String)
     @terminal = VTUtil::Terminal.new(80, 24)
     @emulator = VTUtil::Emulator.new(@terminal)
+    @emulator.on_output { |bytes| @pty.write(bytes) }
     @pty.read_timeout = 50.milliseconds
     @process = @pty.spawn(command, args, env: {"TERM" => "xterm-256color", "XDG_CONFIG_HOME" => dir}, chdir: dir)
   end
@@ -43,6 +45,15 @@ private class Session
   def escape : Nil
     type("\e")
     wait_for("NORMAL")
+  end
+
+  # Waits until the block returns true.
+  def wait_until(what : String, & : -> Bool) : Nil
+    deadline = Time.instant + 4.seconds
+    until yield
+      raise "no #{what}:\n#{screen}" if Time.instant > deadline
+      pump
+    end
   end
 
   # Waits for the program to end and returns its exit code.
@@ -119,6 +130,29 @@ describe "calamus in a terminal" do
       session.finish.should eq(0)
     end
     File.read(path).should eq("More #{DOCUMENT}")
+  ensure
+    path.try { |file| File.delete?(file) }
+    dir.try { |folder| Dir.delete(folder) if Dir.exists?(folder) }
+  end
+
+  it "takes the light theme when the terminal turns light" do
+    dir = File.tempname("calamus-terminal")
+    Dir.mkdir(dir)
+    path = File.join(dir, "note.md")
+    File.write(path, "# Title\n\n## Middle\n")
+    with_session(BINARY, ["-p", "note.md"], dir) do |session|
+      session.wait_for("Middle")
+      row = (0...24).find! { |y| session.terminal.row_text(y).includes?("Middle") }
+      column = session.terminal.row_text(row).index!("Middle")
+      color = -> { session.terminal.cell(column, row).fg }
+      dark = color.call
+      session.terminal.colors.foreground = "#000000"
+      session.terminal.colors.background = "#ffffff"
+      session.type("\e[?997;2n")
+      session.wait_until("light theme") { color.call != dark }
+      session.type("q")
+      session.finish.should eq(0)
+    end
   ensure
     path.try { |file| File.delete?(file) }
     dir.try { |folder| Dir.delete(folder) if Dir.exists?(folder) }
