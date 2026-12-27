@@ -4,6 +4,7 @@ require "texteditutil/keys"
 require "./tui"
 require "./style"
 require "./paint"
+require "./word_bounds"
 require "./render"
 require "./widgets/viewport"
 require "./widgets/help"
@@ -93,6 +94,8 @@ module Calamus
       @term_height = 0
       @buffers = 0
       @editor = TextEditUtil::Editor.new
+      @selecting = TUI::TextSelection(TextEditUtil::Coord).new
+      @edge = TUI::EdgeScroll.new
       @view : TextEditUtil::View
       # Each buffer line as drawn and as text, the content line it comes from, and for a code line its layout and
       # block.
@@ -287,8 +290,11 @@ module Calamus
         when TUI::KeyMsg
           handle_key(msg)
         when TUI::MouseMsg
-          handle_mouse(msg) unless @help_pane.open? || @prompt
-          nil
+          return handle_mouse(msg) unless covered?
+          stop_selecting
+        when TUI::EdgeScroll::TickMsg
+          return @edge.update(msg) { |rows| drag_past_edge(rows) } unless covered?
+          stop_selecting
         else
           @input.update(msg)
         end
@@ -308,7 +314,7 @@ module Calamus
       end
 
       def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
-        return VTUtil::PointerShape::Default if @help_pane.open? || @prompt
+        return VTUtil::PointerShape::Default if covered?
         row = row_at(y)
         row && row.line >= 0 ? VTUtil::PointerShape::Text : VTUtil::PointerShape::Default
       end
@@ -534,24 +540,87 @@ module Calamus
         @message = e.message
       end
 
-      private def handle_mouse(msg : TUI::MouseMsg) : Nil
-        if msg.wheel?
-          sideways = msg.button.wheel_left? || msg.button.wheel_right? || msg.shift?
-          back = msg.button.wheel_up? || msg.button.wheel_left?
-          if sideways
-            scroll_sideways(back ? -@viewport.horizontal_step : @viewport.horizontal_step, row_at(msg.y))
-          else
-            delta = back ? -@viewport.wheel_delta : @viewport.wheel_delta
-            row = row_at(msg.y)
-            scroll(delta) unless row && row.fold >= 0 && scroll_fold(row.fold, delta)
-          end
-          return
+      # Whether the help or a prompt takes the input.
+      private def covered? : Bool
+        @help_pane.open? || !@prompt.nil?
+      end
+
+      private def handle_mouse(msg : TUI::MouseMsg) : TUI::Cmd?
+        return wheel(msg) if msg.wheel?
+
+        row = msg.y - @viewport.style.frame_top
+        if msg.press?
+          return unless msg.button.left? && 0 <= row < page
+          # Keys may have moved the selection since the last click.
+          @selecting.place(@view.selections.main.anchor) if msg.shift?
+          # A drag that starts in the first row stays there without scrolling.
+          @edge.margin = row == 0 ? 0 : 1
         end
-        return unless msg.button.left? && !msg.release?
-        coord = coord_at(msg.x, msg.y) || return
-        anchor = msg.motion? || msg.shift? ? @view.selections.main.anchor : coord
-        guard { select_only(TextEditUtil::Selection.new(anchor, coord)) }
+
+        result = @selecting.handle(msg, coord_in_view(msg.x, row)) { |coord, unit| unit_around(coord, unit) }
+        case result
+        in .ignored?
+          # Over a box's border there is no text, but the drag goes on.
+          drag_edge(msg, row) if msg.motion? && @selecting.dragging?
+        in .started?
+          show_selecting
+          nil
+        in .extended?
+          show_selecting
+          drag_edge(msg, row) if msg.motion?
+        in .finished?, .clicked?
+          @edge.stop
+        end
+      end
+
+      private def wheel(msg : TUI::MouseMsg) : Nil
+        columns, lines = msg.wheel_steps
+        row = row_at(msg.y)
+        return scroll_sideways(columns * @viewport.horizontal_step, row) if columns != 0
+        delta = lines * @viewport.wheel_delta
+        scroll(delta) unless row && row.fold >= 0 && scroll_fold(row.fold, delta)
+      end
+
+      # The margin counts at the top only, where the view can touch the edge of the screen.
+      private def drag_edge(msg : TUI::MouseMsg, row : Int32) : TUI::Cmd?
+        @edge.drag(msg.at(msg.x, row), page + @edge.margin)
+      end
+
+      private def drag_past_edge(rows : Int32) : Nil
+        @top = (@top + rows).clamp(0, max_top)
+        return unless coord = coord_in_view(@edge.x, @edge.y)
+        @selecting.drag_to(coord) { |position, unit| unit_around(position, unit) }
+        show_selecting
+      end
+
+      private def show_selecting : Nil
+        anchor, head = @selecting.anchor, @selecting.head
+        return unless anchor && head
+        guard { select_only(TextEditUtil::Selection.new(anchor, head)) }
         follow
+      end
+
+      private def stop_selecting : Nil
+        @selecting.clear
+        @edge.stop
+      end
+
+      # Returns the buffer position at terminal column *x* in the row of the view nearest to *row*.
+      private def coord_in_view(x : Int32, row : Int32) : TextEditUtil::Coord?
+        coord_at(x, row.clamp(0, page - 1) + @viewport.style.frame_top)
+      end
+
+      private def unit_around(coord : TextEditUtil::Coord, unit : TUI::TextSelection::Unit) : {TextEditUtil::Coord, TextEditUtil::Coord}
+        line = coord.line.to_i
+        if unit.word?
+          first, last = Calamus.word_bounds(@plain[line], coord.column.to_i)
+          return {TextEditUtil::Coord.new(line, first), TextEditUtil::Coord.new(line, last)}
+        end
+        content = @row_lines[line]
+        bottom = last_row_of(content)
+        text = @plain[bottom]
+        column = text.empty? ? 0 : text.bytesize - text[-1].bytesize
+        {TextEditUtil::Coord.new(row_of(content + 1)), TextEditUtil::Coord.new(bottom, column)}
       end
 
       # Returns the screen row at terminal row *y*.
