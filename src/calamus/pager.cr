@@ -77,7 +77,7 @@ module Calamus
       ]
 
       # A cell of the scrollbar's thumb, drawn over the frame.
-      SCROLL_THUMB = "┃"
+      SCROLL_THUMB = "█"
 
       # The width of the line number gutter, `"     │ "`.
       GUTTER = 7

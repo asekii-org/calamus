@@ -108,7 +108,17 @@ describe Calamus::Widgets::Editor do
       Drive.lines(e)[1].should start_with "│ 5 ▸"
     end
 
-    it "opens for a search, a jump and an undo inside" do
+    it "opens for an undo inside" do
+      e = ruby
+      Drive.press(e, "j", "i", "X", "esc", "alt+z", "g", "j")
+      Drive.lines(e)[0].should contain "▸"
+      Drive.press(e, "u")
+      e.value.should eq FOLDING
+      cursor(e)[0].should eq 1
+      Drive.lines(e)[1].should end_with "  first"
+    end
+
+    it "opens for a search and a jump inside" do
       e = ruby
       Drive.press(e, "-", "/", "t", "h", "i", "enter")
       cursor(e)[0].should eq 5

@@ -258,7 +258,7 @@ end
 describe "the pager's scrollbar" do
   source = (1..100).join('\n') { |i| "line #{i}" }
   thumb = ->(model : Calamus::Pager::Model) do
-    Drive.lines(model).each_index.select { |y| Drive.lines(model)[y].ends_with?('┃') }.to_a
+    Drive.lines(model).each_index.select { |y| Drive.lines(model)[y].ends_with?('█') }.to_a
   end
 
   it "shows only when asked and when the text is longer than the view" do

@@ -3,7 +3,8 @@ require "texteditutil/syntax"
 
 module Calamus::Widgets
   class Editor
-    # The folds of a buffer, by the line each starts at, and which of them are closed. :nodoc:
+    # :nodoc:
+    # The folds of a buffer, by the line each starts at, and which of them are closed.
     class Folds
       # The line behind the last one of each fold.
       @stops = {} of Int32 => Int32
