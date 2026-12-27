@@ -1,0 +1,265 @@
+require "./spec_helper"
+require "../src/calamus"
+require "../src/calamus/cli"
+
+private DOCUMENT = "# Title\n\nFirst paragraph.\n\n## Middle\n\nSecond *paragraph*.\n\n## End\n\nLast words.\n"
+
+private def with_file(content : String | Bytes, ext = ".md", &)
+  dir = File.tempname("calamus-app")
+  Dir.mkdir(dir)
+  path = File.join(dir, "file#{ext}")
+  File.write(path, content)
+  yield path, dir
+ensure
+  if dir && Dir.exists?(dir)
+    Dir.each_child(dir) { |name| File.delete(File.join(dir, name)) }
+    Dir.delete(dir)
+  end
+end
+
+private def app(dir : String, *paths : String, paging = false, width = 60, height = 20) : Calamus::App
+  app = Calamus::App.new(Path[dir], paging: paging)
+  paths.each { |path| app.open(path) }
+  app.init
+  Drive.resize(app, width, height)
+  app
+end
+
+private def command(app, line : String) : Calamus::TUI::Cmd?
+  Drive.press(app, ":")
+  line.each_char { |char| Drive.press(app, char.to_s) }
+  Drive.press(app, "enter")
+end
+
+private def type(app, text : String) : Nil
+  text.each_char { |char| Drive.press(app, char.to_s) }
+end
+
+private def screen(app) : String
+  Drive.lines(app).join('\n')
+end
+
+describe Calamus::App do
+  it "fills the screen exactly" do
+    with_file(DOCUMENT) do |path, dir|
+      app = app(dir, path)
+      Drive.lines(app).size.should eq(20)
+      Drive.press(app, "alt+r")
+      Drive.lines(app).size.should eq(20)
+      Drive.widest(app).should be <= 60
+    end
+  end
+
+  it "keeps edits, undo and saving across both views" do
+    with_file(DOCUMENT) do |path, dir|
+      app = app(dir, path)
+      Drive.press(app, "i")
+      type(app, "Zebra")
+      Drive.press(app, "esc")
+      screen(app).should contain("Zebra# Title")
+      Drive.press(app, "u")
+      app.buffer.to_s.should eq(DOCUMENT)
+
+      Drive.press(app, "i")
+      type(app, "New ")
+      Drive.press(app, "esc", "alt+r")
+      app.rendered?.should be_true
+      screen(app).should contain("New # Title")
+      File.read(path).should eq(DOCUMENT)
+
+      Drive.press(app, "alt+r")
+      app.rendered?.should be_false
+      Drive.press(app, "u")
+      app.buffer.to_s.should eq(DOCUMENT)
+      Drive.press(app, "U", "ctrl+s")
+      File.read(path).should eq("New #{DOCUMENT}")
+      app.buffer.modified?.should be_false
+    end
+  end
+
+  it "renders edits made since the last toggle" do
+    with_file(DOCUMENT) do |path, dir|
+      app = app(dir, path)
+      Drive.press(app, "alt+r", "alt+r", "i")
+      type(app, "Early ")
+      Drive.press(app, "esc", "alt+r")
+      screen(app).should contain("Early")
+    end
+  end
+
+  it "edits at the block the rendered view shows" do
+    sections = (1..40).map { |n| "## Section #{n}\n\nText of part #{n}.\n" }.join('\n')
+    with_file(sections) do |path, dir|
+      app = app(dir, path, paging: true)
+      app.rendered?.should be_true
+      20.times { Drive.press(app, "j") }
+      Drive.press(app, "ctrl+d")
+      shown = screen(app).scan(/(?:Section|part) (\d+)/).map(&.[1].to_i)
+      Drive.press(app, "i")
+      app.rendered?.should be_false
+      app.editor.inserting?.should be_true
+      line = app.editor.session.selections.main.cursor.line.to_i
+      (shown.min..shown.max).should contain(line // 4 + 1)
+    end
+  end
+
+  it "saves every byte it did not edit" do
+    { {"one\r\ntwo\r\n", "Xone\r\ntwo\r\n"},
+     {Bytes[0x61, 0xff, 0x0a, 0xc3, 0x0a], Bytes[0x58, 0x61, 0xff, 0x0a, 0xc3, 0x0a]},
+     {"no newline", "Xno newline"},
+     {"\u{feff}bom\n", "\u{feff}Xbom\n"},
+    }.each do |before, after|
+      with_file(before, ".txt") do |path, dir|
+        app = app(dir, path)
+        Drive.press(app, "i", "X", "esc", "ctrl+s")
+        File.open(path, &.getb_to_end).should eq(after.is_a?(String) ? after.to_slice : after)
+      end
+    end
+  end
+
+  it "asks about unsaved changes before leaving" do
+    with_file("text\n", ".txt") do |path, dir|
+      app = app(dir, path)
+      Drive.press(app, "ctrl+q").should eq(Calamus::TUI::QUIT)
+
+      app = app(dir, path)
+      Drive.press(app, "i", "X", "esc")
+      Drive.press(app, "ctrl+q").should be_nil
+      Drive.press(app, "esc").should be_nil
+      File.read(path).should eq("text\n")
+      Drive.press(app, "ctrl+q")
+      Drive.press(app, "s").should eq(Calamus::TUI::QUIT)
+      File.read(path).should eq("Xtext\n")
+
+      app = app(dir, path)
+      Drive.press(app, "i", "Y", "esc", "ctrl+q")
+      Drive.press(app, "d").should eq(Calamus::TUI::QUIT)
+      File.read(path).should eq("Xtext\n")
+    end
+  end
+
+  it "asks again about a buffer edited after its changes were discarded" do
+    with_file("text\n", ".txt") do |path, dir|
+      app = app(dir, path)
+      app.open(File.join(dir, "other.txt"))
+      Drive.press(app, "i", "X", "esc")
+      app.open(path)
+      Drive.press(app, "i", "Y", "esc", "ctrl+q")
+      Drive.press(app, "d").should be_nil
+      Drive.press(app, "esc")
+      Drive.press(app, "ctrl+q").should be_nil
+      Drive.press(app, "d").should be_nil
+      Drive.press(app, "d").should eq(Calamus::TUI::QUIT)
+    end
+  end
+
+  it "asks before overwriting a file that changed on disk" do
+    with_file("text\n", ".txt") do |path, dir|
+      app = app(dir, path)
+      Drive.press(app, "i", "X", "esc")
+      File.write(path, "changed elsewhere\n")
+      Drive.press(app, "ctrl+q")
+      Drive.press(app, "s").should be_nil
+      File.read(path).should eq("changed elsewhere\n")
+      Drive.press(app, "o").should eq(Calamus::TUI::QUIT)
+      File.read(path).should eq("Xtext\n")
+    end
+  end
+
+  it "quits a paging session with q until something is edited" do
+    with_file(DOCUMENT) do |path, dir|
+      Drive.press(app(dir, path, paging: true), "q").should eq(Calamus::TUI::QUIT)
+      app = app(dir, path, paging: true)
+      Drive.press(app, "i", "X", "esc")
+      Drive.press(app, "q").should_not eq(Calamus::TUI::QUIT)
+      app.buffer.modified?.should be_true
+    end
+  end
+
+  it "has no rendered view for code" do
+    with_file("puts 1\n", ".rb") do |path, dir|
+      app = app(dir, path)
+      Drive.press(app, "alt+r")
+      app.rendered?.should be_false
+      screen(app).should contain("not a document")
+    end
+  end
+
+  it "opens gzipped files read-only" do
+    with_file("", ".md.gz") do |path, dir|
+      File.open(path, "w") { |file| Compress::Gzip::Writer.open(file, &.print("# Hi\n")) }
+      app = app(dir, path)
+      app.buffer.read_only?.should be_true
+      app.buffer.to_s.should eq("# Hi\n")
+    end
+  end
+
+  describe "commands" do
+    it "writes, opens and switches buffers" do
+      with_file("one\n", ".txt") do |path, dir|
+        app = app(dir, path)
+        command(app, "e other.txt")
+        Drive.press(app, "i", "Z", "esc")
+        command(app, "w")
+        File.read(File.join(dir, "other.txt")).should start_with("Z")
+        command(app, "b file")
+        app.buffer.to_s.should eq("one\n")
+        command(app, "bn")
+        app.buffer.to_s.should start_with("Z")
+        command(app, "bd")
+        app.buffer.to_s.should eq("one\n")
+        command(app, "bd")
+        Drive.lines(app).size.should eq(20)
+        command(app, "wq")
+      end
+    end
+
+    it "saves piped text under a name" do
+      with_file("", ".txt") do |_path, dir|
+        app = Calamus::App.new(Path[dir], paging: true)
+        app.open_text("plain piped text\n")
+        Drive.resize(app, 60, 20)
+        command(app, "w saved.txt")
+        File.read(File.join(dir, "saved.txt")).should eq("plain piped text\n")
+      end
+    end
+
+    it "goes to a line by number" do
+      with_file("a\nb\nc\nd\n", ".txt") do |path, dir|
+        app = app(dir, path)
+        command(app, "3")
+        app.editor.session.selections.main.cursor.line.to_i.should eq(2)
+      end
+    end
+
+    it "reports unknown commands" do
+      with_file("a\n", ".txt") do |path, dir|
+        app = app(dir, path)
+        command(app, "nonsense")
+        screen(app).should contain("nonsense")
+      end
+    end
+  end
+
+  describe "#configure" do
+    it "sets options and binds keys" do
+      app = Calamus::App.new(Path[Dir.tempdir])
+      app.configure("# comment\n\nset theme light\nbind ctrl+t bn\n")
+      app.theme.should eq("light")
+    end
+
+    it "names the line that failed" do
+      app = Calamus::App.new(Path[Dir.tempdir])
+      expect_raises(Calamus::Error, /\Aline 2: /) { app.configure("set wrap on\nnonsense\n") }
+    end
+  end
+end
+
+describe "Calamus::CLI.location" do
+  it "splits a line and column off a path" do
+    Calamus::CLI.location("a.cr").should eq({"a.cr", nil, 1})
+    Calamus::CLI.location("a.cr:12").should eq({"a.cr", 12, 1})
+    Calamus::CLI.location("a.cr:12:3").should eq({"a.cr", 12, 3})
+    Calamus::CLI.location("a:b").should eq({"a:b", nil, 1})
+  end
+end

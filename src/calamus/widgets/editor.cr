@@ -193,11 +193,13 @@ module Calamus::Widgets
       @top[0]
     end
 
-    # Moves to the start of *line*, counted from 0, and shows it at the top.
-    def goto_line(line : Int32) : Nil
+    # Moves the cursor to *line* and the character *column*, both counted from 0, and scrolls the line to the top.
+    def goto_line(line : Int32, column : Int32 = 0) : Nil
       arrange
       line = line.clamp(0, @layout.line_count - 1)
-      select_range(TextEditUtil::Coord.new(line, 0))
+      text = buffer[line].chomp
+      column = column.clamp(0, Math.max(text.size - 1, 0))
+      select_range(TextEditUtil::Coord.new(line, text.char_index_to_byte_index(column) || 0))
       @top = @layout.clamp({line, 0})
     end
 

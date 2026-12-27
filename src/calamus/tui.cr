@@ -40,6 +40,8 @@ module Calamus::TUI
   alias Typeahead = TUIUtil::Typeahead
   alias Keys = TUIUtil::Keys
   alias History = TUIUtil::History
+  alias Program = TUIUtil::Program
+  alias Aborted = TUIUtil::Aborted
 
   # Quits the program.
   QUIT = TUIUtil::QUIT

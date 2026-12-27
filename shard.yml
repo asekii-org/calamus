@@ -11,6 +11,10 @@ crystal: ">= 1.23.0"
 
 license: MIT
 
+targets:
+  calamus:
+    main: src/main.cr
+
 dependencies:
   docutil:
     github: asekii-org/docutil
