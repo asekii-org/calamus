@@ -27,14 +27,14 @@ calamus -p README.md    # read, rendered
 man ls | calamus        # read piped text
 ```
 
-| Option               | Does                                          |
-|----------------------|-----------------------------------------------|
-| `-p`, `--pager`      | show documents rendered, and quit with `q`    |
-| `-t`, `--theme NAME` | use a theme, by name or from a JSON file      |
-| `-c`, `--config FILE`| read this configuration file                  |
-| `-n`, `--no-config`  | read no configuration file                    |
-| `-v`, `--version`    | print the version                             |
-| `-h`, `--help`       | print the options                             |
+| Option                | Does                                       |
+|-----------------------|--------------------------------------------|
+| `-p`, `--pager`       | show documents rendered, and quit with `q` |
+| `-t`, `--theme NAME`  | use a theme, by name or from a JSON file   |
+| `-c`, `--config FILE` | read this configuration file               |
+| `-n`, `--no-config`   | read no configuration file                 |
+| `-v`, `--version`     | print the version                          |
+| `-h`, `--help`        | print the options                          |
 
 Piped text opens as in the pager, without its colors.
 
@@ -51,35 +51,35 @@ in `.gz` are unpacked for reading only.
 
 ### Keys
 
-| Key              | Does                                     |
-|------------------|------------------------------------------|
-| `ctrl+s`         | save                                     |
-| `ctrl+q`         | quit                                     |
-| `alt+r`          | switch between rendered and raw          |
-| `:`              | run a command                            |
-| `f1`             | show all keys                            |
-| `i` `a` `o`      | insert before, after, on a new line      |
-| `d` `c` `y` `p`  | delete, change, copy, paste              |
-| `Y` `ctrl+v`     | copy to and paste from the clipboard     |
-| `u` `U`          | undo, redo                               |
-| `Q` `q`          | record and replay a macro                |
+| Key             | Does                                 |
+|-----------------|--------------------------------------|
+| `ctrl+s`        | save                                 |
+| `ctrl+q`        | quit                                 |
+| `alt+r`         | switch between rendered and raw      |
+| `:`             | run a command                        |
+| `f1`            | show all keys                        |
+| `i` `a` `o`     | insert before, after, on a new line  |
+| `d` `c` `y` `p` | delete, change, copy, paste          |
+| `Y` `ctrl+v`    | copy to and paste from the clipboard |
+| `u` `U`         | undo, redo                           |
+| `Q` `q`         | record and replay a macro            |
 
 ### Commands
 
-| Command                  | Does                                          |
-|--------------------------|-----------------------------------------------|
-| `:w [PATH]`              | save, or save as *PATH*                       |
-| `:w! [PATH]`             | save, replacing what is there                 |
-| `:q`, `:q!`              | quit; with `!` without saving                 |
-| `:wq`, `:x`              | save and quit                                 |
-| `:e PATH`                | open a file                                   |
-| `:b [NAME]`              | show a buffer, or list them                   |
-| `:bn`, `:bp`             | show the next or previous buffer              |
-| `:bd`, `:bd!`            | close the buffer; with `!` without saving     |
-| `:view`                  | switch between rendered and raw               |
-| `:set OPTION VALUE`      | set `theme`, `wrap`, `numbers` or `tabstop`   |
-| `:bind KEY COMMAND`      | run a command on a key                        |
-| `:NUMBER`                | go to a line                                  |
+| Command             | Does                                        |
+|---------------------|---------------------------------------------|
+| `:w [PATH]`         | save, or save as *PATH*                     |
+| `:w! [PATH]`        | save, replacing what is there               |
+| `:q`, `:q!`         | quit; with `!` without saving               |
+| `:wq`, `:x`         | save and quit                               |
+| `:e PATH`           | open a file                                 |
+| `:b [NAME]`         | show a buffer, or list them                 |
+| `:bn`, `:bp`        | show the next or previous buffer            |
+| `:bd`, `:bd!`       | close the buffer; with `!` without saving   |
+| `:view`             | switch between rendered and raw             |
+| `:set OPTION VALUE` | set `theme`, `wrap`, `numbers` or `tabstop` |
+| `:bind KEY COMMAND` | run a command on a key                      |
+| `:NUMBER`           | go to a line                                |
 
 ### Configuration
 

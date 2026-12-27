@@ -17,15 +17,15 @@ TUI text editor and pager, as a program and as a library.
 
 ## Layout
 
-| Path                            | Holds                                             |
-|---------------------------------|---------------------------------------------------|
-| `src/calamus.cr`                | library entry, starts nothing                     |
-| `src/main.cr`                   | program entry                                     |
-| `src/calamus/cli.cr`            | options, configuration file, piped input          |
-| `src/calamus/app.cr`            | `App`: buffers, view switch, questions, commands  |
-| `src/calamus/pager.cr`, `pager/`| read-only view, its keys and `CommandTable`       |
-| `src/calamus/render.cr`, `render/` | document renderer, styles, emoji               |
-| `src/calamus/widgets/`          | `Editor`, its keymap, prompt, viewport, help      |
+| Path                               | Holds                                            |
+|------------------------------------|--------------------------------------------------|
+| `src/calamus.cr`                   | library entry, starts nothing                    |
+| `src/main.cr`                      | program entry                                    |
+| `src/calamus/cli.cr`               | options, configuration file, piped input         |
+| `src/calamus/app.cr`               | `App`: buffers, view switch, questions, commands |
+| `src/calamus/pager.cr`, `pager/`   | read-only view, its keys and `CommandTable`      |
+| `src/calamus/render.cr`, `render/` | document renderer, styles, emoji                 |
+| `src/calamus/widgets/`             | `Editor`, its keymap, prompt, viewport, help     |
 
 ## Rules
 

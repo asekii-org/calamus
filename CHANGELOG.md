@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.3.0] - 2026-12-27
+
+### Breaking
+
+- make calamus a terminal text editor and pager
+
 ## [0.2.3] - 2026-12-24
 
 ### Fixed
@@ -19,4 +25,3 @@ All notable changes to this project are documented in this file.
 ### Added
 
 - syntax: add symbol index, goto definition, rename and diagnostics
-

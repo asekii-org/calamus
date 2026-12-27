@@ -1,5 +1,5 @@
 name: calamus
-version: 0.2.5
+version: 0.3.0
 
 authors:
   - shpeckman
@@ -18,13 +18,13 @@ targets:
 dependencies:
   docutil:
     github: asekii-org/docutil
-    version: ~> 0.4.1
+    version: ~> 0.5.0
   texteditutil:
     github: asekii-org/texteditutil
     version: ~> 0.1.0
   treesitter:
     github: asekii-org/treesitter
-    version: ~> 0.14.1
+    version: "~> 0.14.3"
   tuiutil:
     github: asekii-org/tuiutil
     version: ~> 0.1.0
@@ -35,7 +35,7 @@ dependencies:
 development_dependencies:
   vtutil:
     github: asekii-org/vtutil
-    version: ~> 0.1.1
+    version: "~> 0.1.2"
   xpty:
     github: shpeckman/xpty
     version: ~> 0.5.0
