@@ -4,9 +4,11 @@ module Calamus::Pager
   end
 
   # A named command: the arguments it takes as help shows them, what it does, the words its first argument
-  # completes to, other names, and what it runs with the words after its name.
+  # completes to, other names, and what it runs with the words after its name. With *raw* it gets everything after
+  # the name as one argument, spaces included.
   record CommandSpec, name : String, args : String, help : String, run : Proc(Array(String), TUI::Cmd?),
-    choices : Array(String) = [] of String, aliases : Array(String) = [] of String do
+    choices : Array(String) = [] of String, aliases : Array(String) = [] of String,
+    raw : Bool = false do
     # Returns the name with the arguments, as help lists it.
     def usage : String
       args.empty? ? name : "#{name} #{args}"
@@ -53,6 +55,7 @@ module Calamus::Pager
       words = line.split
       name = words.shift? || return nil
       if spec = self[name]
+        words = [line.strip.lchop(name).lstrip] if spec.raw && !words.empty?
         return spec.run.call(words)
       end
       fallback = @fallback || raise CommandError.new("unknown command: #{name}")

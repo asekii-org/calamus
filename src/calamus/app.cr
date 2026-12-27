@@ -67,6 +67,8 @@ module Calamus
     getter theme : String
 
     @documents = {} of Buffer => Document
+    # Line numbers as `set numbers` chose them; until then only the raw view has them.
+    @numbers : Bool? = nil
     @bindings = {} of String => String
     @help_pane = HelpPane.new
     @help = Widgets::Help.new
@@ -250,6 +252,7 @@ module Calamus
         match_style: Style.new.foreground("212").bold,
         match_highlight_style: Style.new.foreground("235").background("225").bold,
         rendered: true,
+        show_line_numbers: @numbers || false,
         line_number_style: Style.new.foreground("237"),
         soft_wrap: @editor.soft_wrap?)
       pager.extra_keys["i"] = ->(_count : Int32) { edit }
@@ -280,6 +283,7 @@ module Calamus
         @error = "no rendered view: not a document"
         return
       end
+      @editor.session.run(TextEditUtil::Actions::ExitInsert.new) if @editor.inserting?
       line = @editor.session.selections.main.cursor.line.to_i
       doc.rendered = true
       if pager = self.pager
@@ -337,17 +341,17 @@ module Calamus
     # Commands
 
     private def add_commands : Nil
-      add "write", "[PATH]", "save, or save as PATH", %w(w) { |args| save(path_of(args)); nil }
-      add "write!", "[PATH]", "save, replacing what is there", %w(w!) { |args| save(path_of(args), force: true); nil }
+      add "write", "[PATH]", "save, or save as PATH", %w(w), raw: true { |args| save(args.first?); nil }
+      add "write!", "[PATH]", "save, replacing what is there", %w(w!), raw: true { |args| save(args.first?, force: true); nil }
       add "quit", "", "quit, asking about unsaved changes", %w(q) { leave(TUI::QUIT) }
       add "quit!", "", "quit without saving", %w(q!) { finish(TUI::QUIT) }
       add "write-quit", "", "save and quit", %w(wq x) { save ? leave(TUI::QUIT) : (@leaving = TUI::QUIT if @question; nil) }
-      add "edit", "PATH", "open a file", %w(e) do |args|
-        path = path_of(args) || raise Pager::CommandError.new("edit needs a path")
+      add "edit", "PATH", "open a file", %w(e), raw: true do |args|
+        path = args.first? || raise Pager::CommandError.new("edit needs a path")
         attempt { open(path) }
         nil
       end
-      add "buffer", "[NAME]", "show a buffer, or list them", %w(b) { |args| pick(path_of(args)); nil }
+      add "buffer", "[NAME]", "show a buffer, or list them", %w(b), raw: true { |args| pick(args.first?); nil }
       add "buffer-next", "", "show the next buffer", %w(bn) { cycle(1); nil }
       add "buffer-previous", "", "show the previous buffer", %w(bp) { cycle(-1); nil }
       add "buffer-delete", "", "close the buffer", %w(bd) { close(false); nil }
@@ -357,7 +361,7 @@ module Calamus
         set(args)
         nil
       end
-      add "bind", "KEY COMMAND", "run COMMAND on KEY" { |args| bind(args); nil }
+      add "bind", "KEY COMMAND", "run COMMAND on KEY", raw: true { |args| bind(args); nil }
       @commands.fallback = ->(name : String, args : Array(String)) do
         if (number = name.to_i?) && args.empty?
           goto(Math.max(number, 1) - 1)
@@ -371,12 +375,8 @@ module Calamus
     end
 
     private def add(name : String, args : String, help : String, aliases = [] of String, *,
-                    choices = [] of String, &run : Array(String) -> TUI::Cmd?) : Nil
-      @commands << CommandSpec.new(name, args, help, run, choices, aliases)
-    end
-
-    private def path_of(args : Array(String)) : String?
-      args.empty? ? nil : args.join(' ')
+                    choices = [] of String, raw = false, &run : Array(String) -> TUI::Cmd?) : Nil
+      @commands << CommandSpec.new(name, args, help, run, choices, aliases, raw)
     end
 
     private def set(args : Array(String)) : Nil
@@ -385,7 +385,7 @@ module Calamus
       case name
       when "theme"   then self.theme = value
       when "wrap"    then @editor.soft_wrap = switch(value)
-      when "numbers" then @editor.show_line_numbers = switch(value)
+      when "numbers" then @editor.show_line_numbers = @numbers = switch(value)
       when "tabstop"
         columns = value.to_i?.try { |number| number if 1 <= number <= 32 }
         raise Pager::CommandError.new("tabstop must be from 1 to 32") unless columns
@@ -416,9 +416,11 @@ module Calamus
     end
 
     private def bind(args : Array(String)) : Nil
-      raise Pager::CommandError.new("bind needs a key and a command") if args.size < 2
-      key = TUI::Key.parse(args[0]) || raise Pager::CommandError.new("no key called #{args[0]}")
-      @bindings[key.to_s] = args[1..].join(' ').lchop(':')
+      name, _, command = (args.first? || "").partition(' ')
+      command = command.lstrip.lchop(':')
+      raise Pager::CommandError.new("bind needs a key and a command") if command.empty?
+      key = TUI::Key.parse(name) || raise Pager::CommandError.new("no key called #{name}")
+      @bindings[key.to_s] = command
       forget_pagers
     end
 
@@ -541,12 +543,12 @@ module Calamus
         @question = Question::Changed
         return false
       end
-      write
+      write(force)
     end
 
-    private def write : Bool
+    private def write(force : Bool) : Bool
       attempt do
-        buffer.save
+        buffer.save(force: force)
         @editor.mark_saved
         @notice = "saved #{label(buffer)}"
       end
@@ -618,7 +620,7 @@ module Calamus
              in .changed?
                if OVERWRITE === msg
                  @question = nil
-                 write
+                 write(force: true)
                elsif RELOAD === msg
                  @question = nil
                  reload

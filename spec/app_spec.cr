@@ -17,7 +17,7 @@ ensure
   end
 end
 
-private def app(dir : String, *paths : String, paging = false, width = 60, height = 20) : Calamus::App
+private def app(dir : String, *paths, paging = false, width = 60, height = 20) : Calamus::App
   app = Calamus::App.new(Path[dir], paging: paging)
   paths.each { |path| app.open(path) }
   app.init
@@ -176,6 +176,50 @@ describe Calamus::App do
     end
   end
 
+  it "ends insert mode when it switches to the rendered view" do
+    with_file(DOCUMENT) do |path, dir|
+      app = app(dir, path)
+      Drive.press(app, "i")
+      type(app, "One ")
+      Drive.press(app, "alt+r")
+      app.editor.inserting?.should be_false
+      Drive.press(app, "i")
+      type(app, "Two ")
+      app.buffer.to_s.should eq("One Two #{DOCUMENT}")
+    end
+  end
+
+  it "finishes write-quit once a changed file is overwritten" do
+    with_file(DOCUMENT) do |path, dir|
+      app = app(dir, path)
+      Drive.press(app, "i")
+      type(app, "Mine ")
+      Drive.press(app, "esc")
+      File.write(path, "theirs, longer than before\n" * 20)
+      command(app, "wq").should be_nil
+      Drive.press(app, "esc")
+      File.read(path).should start_with("theirs")
+      Drive.press(app, "o").should_not eq(Calamus::TUI::QUIT)
+      File.read(path).should start_with("theirs")
+      Drive.press(app, "esc")
+      Drive.press(app, "u")
+      command(app, "wq").should be_nil
+      Drive.press(app, "o").should eq(Calamus::TUI::QUIT)
+      File.read(path).should eq("Mine #{DOCUMENT}")
+    end
+  end
+
+  it "stays when write-quit cannot save" do
+    with_file(DOCUMENT) do |_path, dir|
+      app = app(dir)
+      Drive.press(app, "i")
+      type(app, "text")
+      Drive.press(app, "esc")
+      command(app, "wq").should be_nil
+      screen(app).should contain("no file name")
+    end
+  end
+
   it "has no rendered view for code" do
     with_file("puts 1\n", ".rb") do |path, dir|
       app = app(dir, path)
@@ -221,6 +265,71 @@ describe Calamus::App do
         Drive.resize(app, 60, 20)
         command(app, "w saved.txt")
         File.read(File.join(dir, "saved.txt")).should eq("plain piped text\n")
+      end
+    end
+
+    it "replaces files only with write!" do
+      with_file(DOCUMENT) do |path, dir|
+        other = File.join(dir, "other.md")
+        File.write(other, "other")
+        app = app(dir, path)
+        command(app, "w other.md")
+        File.read(other).should eq("other")
+        command(app, "w! other.md")
+        File.read(other).should eq(DOCUMENT)
+        File.write(path, "changed elsewhere, and longer\n" * 20)
+        command(app, "w!")
+        File.read(path).should eq(DOCUMENT)
+      end
+    end
+
+    it "keeps piped text bound to the name it was saved under" do
+      with_file(DOCUMENT) do |_path, dir|
+        app = Calamus::App.new(Path[dir], paging: true)
+        app.open_text("plain\n")
+        app.init
+        Drive.resize(app, 60, 20)
+        command(app, "w a  b.txt")
+        File.read(File.join(dir, "a  b.txt")).should eq("plain\n")
+        Drive.press(app, "i")
+        type(app, "more ")
+        Drive.press(app, "esc")
+        command(app, "w")
+        File.read(File.join(dir, "a  b.txt")).should eq("more plain\n")
+        command(app, "q").should eq(Calamus::TUI::QUIT)
+      end
+    end
+
+    it "shows an empty buffer after deleting the last one" do
+      with_file(DOCUMENT) do |path, dir|
+        app = app(dir, path)
+        command(app, "bd")
+        app.buffer.to_s.strip.should eq("")
+        app.buffer.path.should be_nil
+        Drive.lines(app).size.should eq(20)
+        command(app, "q").should eq(Calamus::TUI::QUIT)
+      end
+    end
+
+    it "sets wrapping and line numbers in both views" do
+      with_file("# Title\n\n```\n#{"word " * 30}\n```\n") do |path, dir|
+        app = app(dir, path)
+        Drive.press(app, "alt+r")
+        plain = screen(app)
+        command(app, "set numbers on")
+        numbered = screen(app)
+        numbered.should_not eq(plain)
+        command(app, "set numbers off")
+        screen(app).should eq(plain)
+        app.editor.show_line_numbers?.should be_false
+        command(app, "set wrap on")
+        wrapped = screen(app)
+        command(app, "set wrap off")
+        screen(app).should_not eq(wrapped)
+        Drive.press(app, "alt+r")
+        unwrapped = screen(app)
+        command(app, "set wrap on")
+        screen(app).should_not eq(unwrapped)
       end
     end
 
