@@ -1,6 +1,7 @@
 require "spec"
 require "../src/calamus/render"
 require "../src/calamus/widgets/editor"
+require "../src/calamus/pager"
 
 FIXTURES = "#{__DIR__}/fixtures"
 

@@ -6,6 +6,13 @@ module Calamus
   class Error < Exception
   end
 
+  # :nodoc:
+  # The system's own words for a failed file operation, else the message.
+  def self.reason(error : Exception) : String
+    system = error.os_error.try(&.message.try(&.downcase)) if error.is_a?(IO::Error)
+    system || error.message || error.class.name
+  end
+
   alias Ansi = TUIUtil::Ansi
   alias Border = TUIUtil::Border
   alias Color = TUIUtil::Color
