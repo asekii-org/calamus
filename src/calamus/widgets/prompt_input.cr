@@ -15,7 +15,19 @@ module Calamus::Widgets
     getter position : Int32 = 0
 
     @clusters = [] of String
-    @cursor = Cursor.new
+
+    # Returns the cursor drawn in the text.
+    getter cursor : Cursor
+
+    def initialize(@cursor : Cursor = Cursor.new)
+    end
+
+    # Returns the terminal's cursor in the text, or `nil` when the cursor is drawn.
+    def text_cursor : TUIUtil::TextCursor?
+      widths = cluster_widths
+      first, _ = window(widths)
+      @cursor.at(UnicodeUtil::Cells.of(@prompt) + widths[first...@position].sum, 0, bar: true)
+    end
 
     # Shows the cursor and returns its first blink tick.
     def focus : TUI::Cmd?
@@ -46,13 +58,8 @@ module Calamus::Widgets
 
     # Returns the label and as much of the text around the cursor as fits `#width`.
     def view : String
-      widths = @clusters.map { |cluster| UnicodeUtil::Cells.of(cluster) }
-      first = @position
-      room = Math.max(@width, 1) - (widths[@position]? || 1)
-      while first > 0 && widths[first - 1] <= room
-        first -= 1
-        room -= widths[first]
-      end
+      widths = cluster_widths
+      first, room = window(widths)
       last = Math.min(@position + 1, @clusters.size)
       while last < @clusters.size && widths[last] <= room
         room -= widths[last]
@@ -66,6 +73,21 @@ module Calamus::Widgets
         io << @cursor.view
         (@position + 1...last).each { |index| io << @clusters[index] }
       end
+    end
+
+    private def cluster_widths : Array(Int32)
+      @clusters.map { |cluster| UnicodeUtil::Cells.of(cluster) }
+    end
+
+    # The first cluster shown, and the cells left after the cursor.
+    private def window(widths : Array(Int32)) : {Int32, Int32}
+      first = @position
+      room = Math.max(@width, 1) - (widths[@position]? || 1)
+      while first > 0 && widths[first - 1] <= room
+        first -= 1
+        room -= widths[first]
+      end
+      {first, room}
     end
 
     private def press(key : TUI::Key) : TUI::Cmd?

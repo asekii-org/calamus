@@ -43,7 +43,7 @@ module Calamus
       # The first file named is the one shown.
       files.first?.try { |file| app.open(*location(file)) } if files.size > 1
 
-      TUI::Program.new(app, alt_screen: true, mouse: true, drag: true, hover: true).run
+      TUI::Program.new(app, alt_screen: true, mouse: true, drag: true, hover: true, drops: true).run
       0
     rescue TUI::Aborted
       130

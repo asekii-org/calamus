@@ -12,10 +12,14 @@ module Calamus
   # ```
   # app = Calamus::App.new(Path["/home/me/notes"])
   # app.open("todo.md")
-  # Calamus::TUI::Program.new(app, alt_screen: true, mouse: true).run
+  # Calamus::TUI::Program.new(app, alt_screen: true, mouse: true, drops: true).run
   # ```
   class App < TUI::Model
     alias Buffer = TextEditUtil::Buffer
+
+    private FILE_LIST  = "text/uri-list"
+    private TEXT_TYPES = {"text/plain;charset=utf-8", "text/plain"}
+
     alias CommandSpec = Pager::CommandSpec
 
     SAVE   = Widgets::Binding.new(%w(ctrl+s), "ctrl+s", "save")
@@ -81,6 +85,7 @@ module Calamus
     @width = 80
     @height = 24
     @quitting = false
+    @drop : {Int32, Int32}?
 
     # Returns a program without files. Relative paths are resolved against *directory* and a leading `~` against
     # *home*. With *paging*, documents open rendered and `q` quits while nothing is modified.
@@ -91,6 +96,7 @@ module Calamus
       @core.syntax_index.roots = [@directory.to_s]
       @scratch = scratch = @core.buffers.create("*scratch*")
       @editor = Widgets::Editor.new(@core.open_view(scratch), theme: @theme)
+      @editor.cursor.terminal = true
       add_commands
     end
 
@@ -163,6 +169,10 @@ module Calamus
               else
                 forward(msg)
               end
+            when TUI::DragMsg
+              drag(msg)
+            when TUI::DropDataMsg
+              dropped(msg)
             else
               @command_line.try(&.update(msg))
               forward(msg)
@@ -184,6 +194,58 @@ module Calamus
     def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
       return VTUtil::PointerShape::Default if @quitting || @question || @command_line || @help_pane.open?
       pager.try(&.pointer_shape(x, y)) || @editor.pointer_shape(x, y)
+    end
+
+    def text_cursor : TUIUtil::TextCursor?
+      return if @quitting || @question || @help_pane.open?
+      if line = @command_line
+        return line.text_cursor.try(&.offset(0, @height - 1))
+      end
+      return pager.try(&.text_cursor) if rendered?
+      @editor.text_cursor unless @height < 2
+    end
+
+    private def drag(msg : TUI::DragMsg) : TUI::Cmd?
+      return if msg.left?
+      mime = drop_type(msg)
+      if msg.dropped?
+        @error = @notice = nil
+        return TUI::DragDrop.finish_cmd(nil) unless mime
+        @drop = {msg.x, msg.y}
+        TUI::DragDrop.read_cmd(mime)
+      elsif mime
+        TUI::DragDrop.accept_cmd([mime])
+      else
+        TUI::DragDrop.reject_cmd
+      end
+    end
+
+    # The type to take from a drag: files anywhere, text only where it can be inserted.
+    private def drop_type(msg : TUI::DragMsg) : String?
+      return if @quitting || @question || @command_line || @help_pane.open?
+      return FILE_LIST if msg.offers?(FILE_LIST)
+      return if rendered? || buffer.read_only?
+      TEXT_TYPES.find { |mime| msg.offers?(mime) }
+    end
+
+    private def dropped(msg : TUI::DropDataMsg) : TUI::Cmd?
+      place, @drop = @drop, nil
+      if error = msg.error
+        @error = error.to_s
+      elsif msg.mime == FILE_LIST
+        return TUI::DragDrop.finish_cmd if open_dropped(msg.paths)
+      elsif place && !rendered? && !buffer.read_only?
+        return TUI.batch(@editor.drop(msg.text, *place), TUI::DragDrop.finish_cmd)
+      end
+      TUI::DragDrop.finish_cmd(nil)
+    end
+
+    # Opens the files at *paths*, shows the first and returns whether any opened.
+    private def open_dropped(paths : Array(String)) : Bool
+      @error = "no local files dropped" if paths.empty?
+      opened = paths.select { |path| attempt { open(path) } }
+      attempt { open(opened.first) } if opened.size > 1
+      !opened.empty?
     end
 
     private def forward(msg : TUI::Msg) : TUI::Cmd?
@@ -262,6 +324,7 @@ module Calamus
       pager.extra_help << {"Commands", @commands.help_rows}
       pager.footer_keys = [Widgets::Binding.new(%w(i), "i", "edit"), TOGGLE, KEYS, Widgets::Binding.new(%w(q), "q", "quit")]
       pager.footer_override = -> { status }
+      pager.terminal_cursor = true
       pager.update(TUI::ResizeMsg.new(@width, @height))
       pager
     end
@@ -463,7 +526,7 @@ module Calamus
     end
 
     private def prompt : TUI::Cmd?
-      line = Widgets::PromptInput.new
+      line = Widgets::PromptInput.new(Widgets::Cursor.new(terminal: true))
       line.prompt = ":"
       line.prompt_style = PROMPT_STYLE
       line.width = Math.max(@width - 1, 1)
