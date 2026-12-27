@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.4.2] - 2026-12-27
+
+### Fixed
+
+- deps: raise tuiutil to 0.3
+
 ## [0.4.0] - 2026-12-27
 
 ### Added
