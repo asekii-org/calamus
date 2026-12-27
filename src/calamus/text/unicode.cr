@@ -1,4 +1,4 @@
-require "unicode_width"
+require "unicodeutil"
 
 module Calamus
   # Selects what counts as a word for word motions.
@@ -86,11 +86,11 @@ module Calamus
     # cluster of *bytes*, segmenting from byte *from*, which must start a
     # cluster.
     #
-    # Clusters follow kitty's rules (unicode_width), so they match the cells
+    # Clusters follow kitty's rules (unicodeutil), so they match the cells
     # a terminal draws. C0 and C1 controls, DEL, stray bytes and other
     # invalid codepoints are clusters of their own, one column wide.
     def each_cluster(bytes : Bytes, from : Int32 = 0, & : Int32, Int32, Int32 ->) : Nil
-      placer = UnicodeWidth::Placer.new
+      placer = UnicodeUtil::Cells::Placer.new
       it = Utf8::SliceIterator.new(bytes, from)
       end_it = Utf8::SliceIterator.new(bytes, bytes.size)
       start = -1
@@ -133,7 +133,7 @@ module Calamus
       {index, index + 1}
     end
 
-    private POLICY = UnicodeWidth::Policy.new
+    private POLICY = UnicodeUtil::Cells::Policy.new
 
     # Returns the nearest offset at or before *index* where segmenting can
     # start: the text start, a control or invalid codepoint, a codepoint
@@ -145,14 +145,14 @@ module Calamus
       while i > 0
         ord = Utf8.codepoint(bytes, i).ord
         return i if lone?(ord)
-        props = UnicodeWidth.props(ord)
+        props = UnicodeUtil.properties(ord)
         if props.plain? && 1 <= POLICY.cells(props) <= 2
           before = Utf8.prev_codepoint(bytes, i).not_nil!.ord
-          return i if lone?(before) || UnicodeWidth.props(before).plain?
-        elsif props.pictographic?
+          return i if lone?(before) || UnicodeUtil.properties(before).plain?
+        elsif props.extended_pictographic?
           # Only a ZWJ or a Prepend joins a pictograph to what precedes it.
           before = Utf8.prev_codepoint(bytes, i).not_nil!.ord
-          return i if UnicodeWidth.props(before).pictographic? || before == 0xFE0F || 0x1F3FB <= before <= 0x1F3FF
+          return i if UnicodeUtil.properties(before).extended_pictographic? || before == 0xFE0F || 0x1F3FB <= before <= 0x1F3FF
         end
         i = Utf8.character_start(Utf8::SliceIterator.new(bytes, i - 1), begin_it).index
       end
@@ -162,7 +162,7 @@ module Calamus
     # Returns `true` for codepoints that are clusters of their own.
     @[AlwaysInline]
     private def lone?(ord : Int32) : Bool
-      ord < 0x20 || UnicodeWidth.props(ord).invalid?
+      ord < 0x20 || UnicodeUtil.properties(ord).invalid?
     end
 
     def categorize(c : Char, extra : Indexable(Char) = DEFAULT_EXTRA_WORD_CHARS, type : WordType = WordType::Word) : CharCategory
