@@ -1,3 +1,5 @@
+require "./style"
+
 module Calamus::Editing
   # A stretch of a row painted in a style: columns *from* up to *to*.
   record Paint, from : Int32, to : Int32, style : Style

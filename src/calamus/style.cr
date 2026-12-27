@@ -13,4 +13,12 @@ module Calamus
   alias Position = TUIUtil::Position
   alias Style = TUIUtil::Style
   alias Table = TUIUtil::Table
+  alias Term = TUIUtil::Term
+
+  {% for name in %w[join_horizontal join_vertical overlay side_by_side place place_horizontal place_vertical style_ranges] %}
+    # :nodoc:
+    def self.{{name.id}}(*args, **options) : String
+      TUIUtil.{{name.id}}(*args, **options)
+    end
+  {% end %}
 end
