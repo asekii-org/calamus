@@ -1,0 +1,24 @@
+name: calamus
+version: 0.6.1
+description: Modal text editor and pager for the terminal
+license: MIT
+repository: asekii-org/calamus
+formats: [tar.gz, zip, run]
+platforms: [x86_64]
+files:
+  - bin/calamus
+entrypoint: bin/calamus
+dependencies:
+  bundle: true
+  files:
+    - source: README.md
+      destination: share/doc/calamus/README.md
+    - source: LICENSE
+      destination: share/doc/calamus/LICENSE
+    - source: LICENSE.charmbracelet
+      destination: share/doc/calamus/LICENSE.charmbracelet
+installer:
+  prefix: /usr/local
+actions:
+  pre-packaging:
+    - [make, release]

@@ -11,7 +11,17 @@ and `format` commands on calamus.
 
 ## Installation
 
-Needs Crystal 1.23.
+On 64-bit x86 Linux, install the latest release to `~/.local`; the same command
+upgrades it:
+
+```sh
+curl -fsSL https://github.com/asekii-org/calamus/releases/latest/download/install.sh | sh
+```
+
+The program needs glibc 2.34 or newer and the shared libraries of OpenSSL 4,
+libyaml, PCRE2, Boehm GC and zlib. The installer stops when one is missing.
+
+To build from source, with Crystal 1.23:
 
 ```sh
 shards install

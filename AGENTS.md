@@ -45,6 +45,8 @@ TUI text editor and pager, as a program and as a library.
 ## Checks
 
 - `make spec`, `make check`.
+- `packager build` writes the release archives to `dist/`. It runs `make release`,
+  which compiles against the published shards, not the local checkouts.
 - `spec/terminal_spec.cr` builds the program and drives it with `xpty`. The app
   draws on the alternate screen, and after escape a spec waits for `NORMAL`
   before the next key.
