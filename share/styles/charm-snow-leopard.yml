@@ -1,0 +1,141 @@
+# Charm Snow Leopard, light. Palette by Charm (MIT), https://github.com/charmbracelet/crush
+
+document:
+  block_prefix: "\n"
+  block_suffix: "\n"
+  color: "#201F26"
+  margin: 2
+block_quote:
+  indent: 1
+  indent_token: "│ "
+  color: "#4D4C57"
+paragraph: {}
+list:
+  level_indent: 2
+heading:
+  block_suffix: "\n"
+  color: "#0576B9"
+  bold: true
+h1:
+  prefix: " "
+  suffix: " "
+  color: "#FFFAF1"
+  background_color: "#6B50FF"
+  bold: true
+h2:
+  prefix: "## "
+h3:
+  prefix: "### "
+h4:
+  prefix: "#### "
+h5:
+  prefix: "##### "
+h6:
+  prefix: "###### "
+  color: "#028259"
+  bold: false
+text: {}
+strikethrough:
+  crossed_out: true
+emph:
+  italic: true
+strong:
+  bold: true
+hr:
+  color: "#D6D3DC"
+  format: "\n--------\n"
+item:
+  block_prefix: "• "
+enumeration:
+  block_prefix: ". "
+task:
+  ticked: "[✓] "
+  unticked: "[ ] "
+link:
+  color: "#1B98D6"
+  underline: true
+link_text:
+  color: "#028259"
+  bold: true
+image:
+  color: "#E847E8"
+  underline: true
+image_text:
+  color: "#858392"
+  format: "Image: {{.text}} →"
+code:
+  prefix: " "
+  suffix: " "
+  color: "#D52B5C"
+  background_color: "#ECEBF0"
+code_block:
+  color: "#4D4C57"
+  margin: 2
+  chroma:
+    text:
+      color: "#4D4C57"
+    error:
+      color: "#FFFAF1"
+      background_color: "#AB2454"
+    comment:
+      color: "#858392"
+    comment_preproc:
+      color: "#1B98D6"
+    keyword:
+      color: "#0576B9"
+    keyword_reserved:
+      color: "#B53DB7"
+    keyword_namespace:
+      color: "#B53DB7"
+    keyword_type:
+      color: "#8B75FF"
+    operator:
+      color: "#D52B5C"
+    punctuation:
+      color: "#D87434"
+    name:
+      color: "#201F26"
+    name_builtin:
+      color: "#E847E8"
+    name_tag:
+      color: "#B53DB7"
+    name_attribute:
+      color: "#8B75FF"
+    name_class:
+      color: "#201F26"
+      underline: true
+      bold: true
+    name_constant: {}
+    name_decorator:
+      color: "#787405"
+    name_exception: {}
+    name_function:
+      color: "#028259"
+    name_other: {}
+    literal: {}
+    literal_number:
+      color: "#0AA283"
+    literal_date: {}
+    literal_string:
+      color: "#D87434"
+    literal_string_escape:
+      color: "#0AA283"
+    generic_deleted:
+      color: "#A45C59"
+    generic_emph:
+      italic: true
+    generic_inserted:
+      color: "#4B7D40"
+    generic_strong:
+      bold: true
+    generic_subheading:
+      color: "#858392"
+    background:
+      background_color: "#ECEBF0"
+table: {}
+definition_list: {}
+definition_term: {}
+definition_description:
+  block_prefix: "\n🠶 "
+html_block: {}
+html_span: {}

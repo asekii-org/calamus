@@ -52,14 +52,48 @@ describe Calamus::Markdown do
     end
   end
 
-  it "reports a mistyped theme field with Go's message" do
-    path = File.tempname("theme", ".json")
-    File.write(path, %({"document":{"color":1}}))
-    expect_raises(Calamus::Error, "json: cannot unmarshal number into Go struct field StyleConfig.document.color of type string") do
+  it "reports a mistyped theme field with its line and path" do
+    path = File.tempname("theme", ".yml")
+    File.write(path, "heading:\n  bold: true\ndocument:\n  margin: wide\n")
+    expect_raises(Calamus::Error, "unable to render: #{path}:4: document.margin: expected a whole number") do
       Calamus::Markdown.markdown("x", path)
     end
   ensure
     path.try { |p| File.delete?(p) }
+  end
+
+  it "reports a theme file that is not YAML by its name" do
+    path = File.tempname("theme", ".yml")
+    File.write(path, "document: [\n")
+    expect_raises(Calamus::Error, "unable to render: #{path}: ") { Calamus::Markdown.markdown("x", path) }
+  ensure
+    path.try { |p| File.delete?(p) }
+  end
+
+  it "reads the same theme from YAML and JSON files" do
+    yaml = File.tempname("theme", ".yml")
+    json = File.tempname("theme", ".json")
+    File.write(yaml, %(document:\n  color: "#00A4FF"\n  margin: 3\nstrong:\n  bold: true\n))
+    File.write(json, %({"document": {"color": "#00A4FF", "margin": 3}, "strong": {"bold": true}}))
+    text = Calamus::Markdown.markdown("some **bold** text", yaml)
+    text.should contain("38;2;0;164;255")
+    text.should eq(Calamus::Markdown.markdown("some **bold** text", json))
+  ensure
+    yaml.try { |p| File.delete?(p) }
+    json.try { |p| File.delete?(p) }
+  end
+
+  it "bundles every theme in share/styles" do
+    names = Dir.children("#{__DIR__}/../share/styles").map(&.rchop(".yml"))
+    (Calamus::Markdown::StyleConfig::BUILTIN.keys - ["notty"]).sort!.should eq(names.sort)
+    names.each { |name| Calamus::Markdown.markdown("# Title\n\ntext", name).should contain("Title") }
+  end
+
+  it "colors text and code in the Charm themes" do
+    {"charm-panther" => "236;235;240", "charm-snow-leopard" => "32;31;38"}.each do |theme, base|
+      Calamus::Markdown.markdown("text", theme).should contain("38;2;#{base}")
+      Calamus::Markdown.code("x := 1 // hi", "go", theme).should contain("\e[38;2;")
+    end
   end
 end
 

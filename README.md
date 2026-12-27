@@ -30,13 +30,23 @@ man ls | calamus        # read piped text
 | Option                | Does                                       |
 |-----------------------|--------------------------------------------|
 | `-p`, `--pager`       | show documents rendered, and quit with `q` |
-| `-t`, `--theme NAME`  | use a theme, by name or from a JSON file   |
+| `-t`, `--theme NAME`  | use a theme, by name or from a YAML file   |
 | `-c`, `--config FILE` | read this configuration file               |
 | `-n`, `--no-config`   | read no configuration file                 |
 | `-v`, `--version`     | print the version                          |
 | `-h`, `--help`        | print the options                          |
 
 Piped text opens as in the pager, without its colors.
+
+The themes are `ascii` (also `notty`), `charm-panther`, `charm-snow-leopard`, `dark`, `dracula`, `light`, `pink` and
+`tokyo-night`. A theme file has the form of those in [`share/styles`](share/styles); JSON works too. Quote hex colors,
+since `#` starts a comment in YAML:
+
+```yaml
+heading:
+  color: "#00A4FF"
+  bold: true
+```
 
 ### Rendered and raw
 
