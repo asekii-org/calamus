@@ -59,6 +59,9 @@ off.
 Markdown, reStructuredText, AsciiDoc and man pages can be rendered. Files ending
 in `.gz` are unpacked for reading only.
 
+The rendered view has a scrollbar on its right border that can be dragged. The
+window title names the open file.
+
 ### Keys
 
 | Key             | Does                                 |
@@ -73,6 +76,12 @@ in `.gz` are unpacked for reading only.
 | `Y` `ctrl+v`    | copy to and paste from the clipboard |
 | `u` `U`         | undo, redo                           |
 | `Q` `q`         | record and replay a macro            |
+| `alt+z`         | close or open the fold at the cursor |
+| `-` `+`         | close, open all folds                |
+
+In files with a Tree-sitter grammar, the raw view marks lines that start a fold
+beside their numbers. Click a marker to close or open its fold. A closed fold
+opens when the cursor gets into it, as by a search.
 
 ### Drag and drop
 

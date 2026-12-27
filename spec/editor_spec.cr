@@ -21,7 +21,127 @@ private def selected(e : Editor) : Array(String)
   texts
 end
 
+private FOLDING = "def one\n  first\n  second\nend\ndef two\n  third\nend\nlast\n"
+
+# Returns an editor of *text* in Ruby, which needs the grammar to be installed.
+private def ruby(text = FOLDING, width = 40, height = 12) : Editor
+  pending!("no Ruby grammar") unless TextEditUtil::SyntaxLanguage["ruby"]?
+  e = editor(text, width, height)
+  e.language = "ruby"
+  e
+end
+
+private def cursor(e : Editor) : {Int32, Int32}
+  coord = e.session.selections.main.cursor
+  {coord.line.to_i, coord.column.to_i}
+end
+
 describe Calamus::Widgets::Editor do
+  describe "folds" do
+    it "marks them beside the line numbers" do
+      e = ruby
+      Drive.lines(e)[0].should eq "  1 ▾ def one"
+      Drive.lines(e)[1].should eq "  2     first"
+      e.show_line_numbers = false
+      Drive.lines(e)[0].should eq " def one"
+    end
+
+    it "keeps the gutter narrow without a syntax" do
+      Drive.lines(editor(FOLDING))[0].should eq "  1 def one"
+    end
+
+    it "closes and opens one by a press on its marker" do
+      e = ruby
+      e.pointer_shape(4, 0).should eq VTUtil::PointerShape::Pointer
+      e.pointer_shape(4, 1).should eq VTUtil::PointerShape::Text
+      click(e, 4, 4)
+      Drive.lines(e)[4].should eq "  5 ▸ def two ⋯ 2 lines"
+      Drive.lines(e)[5].should eq "  8   last"
+      click(e, 4, 4, release: true)
+      cursor(e).should eq({0, 0})
+      click(e, 4, 4)
+      Drive.lines(e)[5].should eq "  6     third"
+      Drive.widest(e).should be <= 40
+    end
+
+    it "closes the one around the cursor by key and moves the cursor out" do
+      e = ruby
+      Drive.press(e, "j", "j", "l", "l", "l", "alt+z")
+      cursor(e).should eq({0, 3})
+      Drive.lines(e)[1].should start_with "  5"
+      Drive.press(e, "alt+z")
+      Drive.lines(e)[1].should start_with "  2"
+    end
+
+    it "closes and opens all" do
+      e = ruby
+      Drive.press(e, "-")
+      Drive.lines(e)[0..2].map(&.[0, 3]).should eq ["  1", "  5", "  8"]
+      Drive.press(e, "+")
+      Drive.lines(e)[7].should start_with "  8"
+    end
+
+    it "says when there is none" do
+      e = editor("plain")
+      Drive.press(e, "alt+z")
+      Drive.lines(e).last.should contain "no fold here"
+    end
+
+    it "counts a closed one as one line in moves" do
+      e = ruby
+      Drive.press(e, "l", "l", "l", "l", "-", "j")
+      cursor(e).should eq({4, 4})
+      Drive.press(e, "j")
+      cursor(e)[0].should eq 7
+      Drive.press(e, "2", "k")
+      cursor(e).should eq({0, 4})
+      Drive.press(e, "J")
+      selected(e).should eq ["one\n  first\n  second\nend\ndef t"]
+      Drive.lines(e)[1].should start_with "  5 ▸"
+    end
+
+    it "is passed in insert mode" do
+      e = ruby
+      Drive.press(e, "-", "i", "down", "X")
+      e.value.should contain "Xdef two"
+      e.inserting?.should be_true
+      Drive.lines(e)[1].should start_with "│ 5 ▸"
+    end
+
+    it "opens for a search, a jump and an undo inside" do
+      e = ruby
+      Drive.press(e, "-", "/", "t", "h", "i", "enter")
+      cursor(e)[0].should eq 5
+      Drive.lines(e)[0].should contain "▸"
+      Drive.lines(e)[1].should contain "▾"
+      Drive.press(e, "-")
+      e.goto_line(2)
+      cursor(e)[0].should eq 2
+      e.top_line.should eq 2
+    end
+
+    it "stays closed over edits before it and while text does not parse" do
+      e = ruby
+      click(e, 4, 4)
+      Drive.press(e, "O", "d", "e", "f")
+      Drive.lines(e)[5].should start_with "  6 ▸ def two"
+      Drive.press(e, "backspace", "backspace", "backspace", "esc")
+      Drive.lines(e)[5].should start_with "  6 ▸ def two"
+      Drive.press(e, "u")
+      Drive.lines(e)[4].should start_with "  5 ▸ def two"
+    end
+
+    it "shows the label behind the last row of a wrapped line" do
+      e = ruby("def long(aaaaaaaa, bbbbbbbb)\n  x\n  y\nend\n", 24)
+      Drive.press(e, "-")
+      Drive.lines(e)[0].should eq "  1 ▸ def"
+      Drive.lines(e)[2].should contain "bbbbbbbb) ⋯"
+      Drive.widest(e).should be <= 24
+      click(e, 4, 1)
+      Drive.lines(e)[0].should contain "▸"
+    end
+  end
+
   describe "text" do
     it "ends the value in a newline" do
       editor("a\nb").value.should eq "a\nb\n"

@@ -22,23 +22,4 @@ module Calamus::Editing
       io << Ansi.truncate_left(text, at)
     end
   end
-
-  # Returns the display width of the first *bytes* bytes of *line*.
-  def self.width_at(line : String, bytes : Int32) : Int32
-    Ansi.width(line.byte_slice(0, bytes.clamp(0, line.bytesize)))
-  end
-
-  # Returns the byte offset in *line* of the character that covers display column *col*, or the size of *line*
-  # past its end.
-  def self.byte_at(line : String, col : Int32) : Int32
-    w = 0
-    b = 0
-    line.each_char do |c|
-      cw = Ansi.width(c.to_s)
-      return b if w + cw > col
-      w += cw
-      b += c.bytesize
-    end
-    line.bytesize
-  end
 end

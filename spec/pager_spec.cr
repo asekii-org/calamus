@@ -255,12 +255,47 @@ describe "Calamus::Pager.paint" do
   end
 end
 
-describe "Calamus::Pager.byte_at" do
-  it "finds the character covering a column" do
-    Calamus::Pager.byte_at("a界b", 0).should eq(0)
-    Calamus::Pager.byte_at("a界b", 2).should eq(1)
-    Calamus::Pager.byte_at("a界b", 3).should eq(4)
-    Calamus::Pager.byte_at("a界b", 9).should eq(5)
+describe "the pager's scrollbar" do
+  source = (1..100).join('\n') { |i| "line #{i}" }
+  thumb = ->(model : Calamus::Pager::Model) do
+    Drive.lines(model).each_index.select { |y| Drive.lines(model)[y].ends_with?('┃') }.to_a
+  end
+
+  it "shows only when asked and when the text is longer than the view" do
+    thumb.call(pager_model(source)).should be_empty
+    short = pager_model("one\n")
+    short.scrollbar = true
+    thumb.call(short).should be_empty
+    model = pager_model(source)
+    model.scrollbar = true
+    thumb.call(model).should eq([1])
+    Drive.lines(model)[0..-2].max_of { |line| Calamus::Ansi.width(line) }.should eq(40)
+  end
+
+  it "follows the text and drags it, with the cursor in view" do
+    model = pager_model(source)
+    model.scrollbar = true
+    press(model, "g", "j")
+    thumb.call(model).should eq([11])
+    model.update(Calamus::TUI::MouseMsg.new(:left, 39, 11))
+    model.update(Calamus::TUI::MouseMsg.new(:left, 20, 1, motion: true))
+    screen(model).should contain("line 1 ")
+    model.content_line.should be < 11
+    model.update(Calamus::TUI::MouseMsg.new(:left, 20, 40, motion: true))
+    screen(model).should contain("line 100")
+    model.update(Calamus::TUI::MouseMsg.new(:left, 20, 40, release: true))
+    model.selected.size.should eq(1)
+    model.update(Calamus::TUI::MouseMsg.new(:left, 20, 1, motion: true))
+    screen(model).should contain("line 100")
+  end
+end
+
+describe "the pager on combined characters" do
+  it "takes a clicked one whole" do
+    family = "👩‍👩‍👧"
+    model = pager_model("a#{family}b\n")
+    model.update(Calamus::TUI::MouseMsg.new(:left, 11, 1))
+    model.copied.should eq(family)
   end
 end
 

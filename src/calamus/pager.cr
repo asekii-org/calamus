@@ -76,6 +76,9 @@ module Calamus
         Widgets::Binding.new(%w(q), "q", "quit"),
       ]
 
+      # A cell of the scrollbar's thumb, drawn over the frame.
+      SCROLL_THUMB = "┃"
+
       # The width of the line number gutter, `"     │ "`.
       GUTTER = 7
 
@@ -96,6 +99,8 @@ module Calamus
       @editor = TextEditUtil::Editor.new
       @selecting = TUI::TextSelection(TextEditUtil::Coord).new
       @edge = TUI::EdgeScroll.new
+      # The cell of the scrollbar's thumb that a drag holds.
+      @grabbed : Int32? = nil
       @view : TextEditUtil::View
       # Each buffer line as drawn and as text, the content line it comes from, and for a code line its layout and
       # block.
@@ -143,6 +148,9 @@ module Calamus
       property folds = [] of Range(Int32, Int32)
       # The most rows the box of a fold shows; 0 for half the view.
       property fold_height = 0
+      # Returns whether a scrollbar shows on the right side of the frame while the text is longer than the view. It
+      # can be dragged; without a frame there is none.
+      property? scrollbar : Bool = false
 
       @layout : Markdown::Layout?
 
@@ -271,7 +279,7 @@ module Calamus
           (min.line.to_i..last).each do |line|
             plain = @plain[line]
             from = line == min.line.to_i ? min.column.to_i : 0
-            from = Math.max(from, Pager.byte_at(plain, @line_prefix[line])) if @line_prefix[line] > 0
+            from = Math.max(from, Ansi.byte_at(plain, @line_prefix[line])) if @line_prefix[line] > 0
             to = line == max.line.to_i && line == last ? max.column.to_i + char_size(plain, max.column.to_i) : plain.bytesize + 1
             stop = Math.min(to, plain.bytesize)
             io << plain.byte_slice(from, stop - from) if stop > from
@@ -281,7 +289,12 @@ module Calamus
       end
 
       private def char_size(line : String, byte : Int32) : Int32
-        byte < line.bytesize ? line.byte_slice(byte)[0].bytesize : 1
+        cluster(line, byte).try(&.bytesize) || 1
+      end
+
+      # Returns the character at byte *byte* of *line* with what combines with it, or nil past the end.
+      private def cluster(line : String, byte : Int32) : String?
+        line.byte_slice(byte).each_grapheme.first.to_s if byte < line.bytesize
       end
 
       def update(msg : TUI::Msg) : TUI::Cmd?
@@ -294,6 +307,7 @@ module Calamus
           handle_key(msg)
         when TUI::MouseMsg
           return handle_mouse(msg) unless covered?
+          @grabbed = nil
           stop_selecting
         when TUI::EdgeScroll::TickMsg
           return @edge.update(msg) { |rows| drag_past_edge(rows) } unless covered?
@@ -310,14 +324,14 @@ module Calamus
 
       def view : String
         @viewport.content = visible_rows.join('\n')
-        base = @viewport.render + "\n" + footer
+        base = draw_scrollbar(@viewport.render) + "\n" + footer
         return base unless @help_pane.open?
         # The commands go below the keys, full width, so their long usages leave the key columns packed.
         @help_pane.view(base, help_sections, [{"Commands (:)", @commands.help_rows}], @term_width, @term_height)
       end
 
       def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
-        return VTUtil::PointerShape::Default if covered?
+        return VTUtil::PointerShape::Default if covered? || on_scrollbar?(x, y)
         row = row_at(y)
         row && row.line >= 0 ? VTUtil::PointerShape::Text : VTUtil::PointerShape::Default
       end
@@ -556,6 +570,7 @@ module Calamus
 
       private def handle_mouse(msg : TUI::MouseMsg) : TUI::Cmd?
         return wheel(msg) if msg.wheel?
+        return if drag_scrollbar(msg)
 
         row = msg.y - @viewport.style.frame_top
         if msg.press?
@@ -580,6 +595,44 @@ module Calamus
         in .finished?, .clicked?
           @edge.stop
         end
+      end
+
+      # Returns the scroll state of the rows, or nil when no scrollbar shows.
+      private def scroll_state : TUI::Scroll?
+        return unless scrollbar? && @viewport.style.border_right_size > 0 && max_top > 0
+        state = TUI::Scroll.new(@screen.size, page)
+        state.to(@top)
+        state
+      end
+
+      private def on_scrollbar?(x : Int32, y : Int32) : Bool
+        x == @term_width - 1 && 0 <= y - @viewport.style.frame_top < page && !scroll_state.nil?
+      end
+
+      private def draw_scrollbar(frame : String) : String
+        return frame if frame.empty? || !(state = scroll_state)
+        start, length = state.thumb(page)
+        thumb = Array.new(length, SCROLL_THUMB).join('\n')
+        TUIUtil.overlay(frame, thumb, x: @term_width - 1, y: @viewport.style.frame_top + start)
+      end
+
+      # Moves the view for a press on the scrollbar and the drag that follows; returns false for other events. A press
+      # beside the thumb brings its middle there.
+      private def drag_scrollbar(msg : TUI::MouseMsg) : Bool
+        row = msg.y - @viewport.style.frame_top
+        if msg.press?
+          return false unless msg.button.left? && on_scrollbar?(msg.x, msg.y) && (state = scroll_state)
+          stop_selecting
+          start, length = state.thumb(page)
+          @grabbed = start <= row < start + length ? row - start : length // 2
+        end
+        return false unless grabbed = @grabbed
+        if msg.release?
+          @grabbed = nil
+        elsif state = scroll_state
+          scroll(state.offset_at(row - grabbed, page) - @top)
+        end
+        true
       end
 
       private def wheel(msg : TUI::MouseMsg) : Nil
@@ -645,7 +698,7 @@ module Calamus
         return nil if row.line < 0
         col = Math.max(x - @viewport.style.frame_left - gutter, 0)
         col = wide? ? col + @x : row.buffer_column(col)
-        TextEditUtil::Coord.new(row.line, Pager.byte_at(@plain[row.line], col))
+        TextEditUtil::Coord.new(row.line, Ansi.byte_at(@plain[row.line], col))
       end
 
       # Scrolls the box of *fold* *n* rows, back when negative; returns false when it cannot go further.
@@ -740,8 +793,7 @@ module Calamus
 
       # Returns the columns the character at byte *byte* of *line* covers, 1 past its end.
       private def cell(line : String, byte : Int32) : Int32
-        return 1 if byte >= line.bytesize
-        Math.max(Ansi.width(line.byte_slice(byte)[0].to_s), 1)
+        Math.max(cluster(line, byte).try { |text| Ansi.width(text) } || 1, 1)
       end
 
       # Scrolls the code block and the text so the main cursor is in view.
@@ -750,7 +802,7 @@ module Calamus
         coord = cursor
         line = coord.line.to_i.clamp(0, @plain.size - 1)
         plain = @plain[line]
-        col = Pager.width_at(plain, coord.column.to_i)
+        col = Ansi.width_at(plain, coord.column.to_i)
         width = cell(plain, coord.column.to_i)
         block = @line_block[line]? || -1
         @shifts.fill { |i| i == block ? @shifts[i] : 0 } if @code_mode.cut?
@@ -912,16 +964,16 @@ module Calamus
           min, max = sel.min, sel.max
           next if line < min.line.to_i || line > max.line.to_i
           next unless @focused || min != max
-          from = min.line.to_i == line ? Pager.width_at(plain, min.column.to_i) : 0
+          from = min.line.to_i == line ? Ansi.width_at(plain, min.column.to_i) : 0
           to = if max.line.to_i == line
-                 Pager.width_at(plain, max.column.to_i) + cell(plain, max.column.to_i)
+                 Ansi.width_at(plain, max.column.to_i) + cell(plain, max.column.to_i)
                else
                  Ansi.width(plain) + 1
                end
           mark.call(from, to, 1_i8)
           c = sel.cursor
           if @focused && c.line.to_i == line
-            at = Pager.width_at(plain, c.column.to_i)
+            at = Ansi.width_at(plain, c.column.to_i)
             mark.call(at, at + cell(plain, c.column.to_i), 2_i8)
           end
         end

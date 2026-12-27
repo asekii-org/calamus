@@ -86,6 +86,8 @@ module Calamus
     @height = 24
     @quitting = false
     @drop : {Int32, Int32}?
+    # The window title the terminal shows.
+    @title : String? = nil
 
     # Returns a program without files. Relative paths are resolved against *directory* and a leading `~` against
     # *home*. With *paging*, documents open rendered and `q` quits while nothing is modified.
@@ -150,7 +152,7 @@ module Calamus
     end
 
     def init : TUI::Cmd?
-      @editor.focus
+      TUI.batch(@editor.focus, retitle)
     end
 
     def update(msg : TUI::Msg) : TUI::Cmd?
@@ -178,7 +180,18 @@ module Calamus
               forward(msg)
             end
       fit
-      cmd
+      # A command that ends the program has to reach it as it is.
+      return cmd if @quitting
+      title = retitle
+      title ? TUI.batch(cmd, title) : cmd
+    end
+
+    # Returns the command that names the buffer on screen in the window title, or nil when it does already.
+    private def retitle : TUI::Cmd?
+      title = buffer.same?(@scratch) ? "calamus" : "#{label(buffer)} - calamus"
+      return if title == @title
+      @title = title
+      TUIUtil.window_title(title)
     end
 
     def view : String
@@ -325,6 +338,7 @@ module Calamus
       pager.footer_keys = [Widgets::Binding.new(%w(i), "i", "edit"), TOGGLE, KEYS, Widgets::Binding.new(%w(q), "q", "quit")]
       pager.footer_override = -> { status }
       pager.terminal_cursor = true
+      pager.scrollbar = true
       pager.update(TUI::ResizeMsg.new(@width, @height))
       pager
     end

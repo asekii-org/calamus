@@ -41,14 +41,4 @@ module Calamus::Pager
   def self.paint(text : String, paints : Array(Paint)) : String
     Editing.paint(text, paints)
   end
-
-  # :nodoc:
-  def self.width_at(line : String, bytes : Int32) : Int32
-    Editing.width_at(line, bytes)
-  end
-
-  # :nodoc:
-  def self.byte_at(line : String, col : Int32) : Int32
-    Editing.byte_at(line, col)
-  end
 end
