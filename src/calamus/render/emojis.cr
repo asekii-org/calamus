@@ -2,7 +2,7 @@ module Calamus::Markdown
   # The GitHub emoji shortcodes goldmark-emoji knows. :nodoc:
   module Emojis
     # One `shortcode<TAB>hex hex...` line per emoji.
-    DATA = {{ read_file("#{__DIR__}/data/emoji.tsv") }}
+    DATA = {{ read_file("#{__DIR__}/../../../share/emoji.tsv") }}
 
     @@table : Hash(String, String)? = nil
 

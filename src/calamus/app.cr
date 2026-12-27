@@ -404,7 +404,7 @@ module Calamus
       end
     end
 
-    # Sets the theme of both views, a bundled name or the path of a JSON theme. Raises `Calamus::Error` when there is
+    # Sets the theme of both views, a bundled name or the path of a YAML theme. Raises `Calamus::Error` when there is
     # none.
     def theme=(theme : String) : String
       theme = resolve(theme) if theme.includes?('/')

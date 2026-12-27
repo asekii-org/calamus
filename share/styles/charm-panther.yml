@@ -1,0 +1,141 @@
+# Charm Panther, dark. Palette by Charm (MIT), https://github.com/charmbracelet/crush
+
+document:
+  block_prefix: "\n"
+  block_suffix: "\n"
+  color: "#ECEBF0"
+  margin: 2
+block_quote:
+  indent: 1
+  indent_token: "│ "
+  color: "#BFBCC8"
+paragraph: {}
+list:
+  level_indent: 2
+heading:
+  block_suffix: "\n"
+  color: "#00A4FF"
+  bold: true
+h1:
+  prefix: " "
+  suffix: " "
+  color: "#FFFAF1"
+  background_color: "#6B50FF"
+  bold: true
+h2:
+  prefix: "## "
+h3:
+  prefix: "### "
+h4:
+  prefix: "#### "
+h5:
+  prefix: "##### "
+h6:
+  prefix: "###### "
+  color: "#00FFB2"
+  bold: false
+text: {}
+strikethrough:
+  crossed_out: true
+emph:
+  italic: true
+strong:
+  bold: true
+hr:
+  color: "#3A3943"
+  format: "\n--------\n"
+item:
+  block_prefix: "• "
+enumeration:
+  block_prefix: ". "
+task:
+  ticked: "[✓] "
+  unticked: "[ ] "
+link:
+  color: "#4FBEFE"
+  underline: true
+link_text:
+  color: "#00FFB2"
+  bold: true
+image:
+  color: "#FF60FF"
+  underline: true
+image_text:
+  color: "#858392"
+  format: "Image: {{.text}} →"
+code:
+  prefix: " "
+  suffix: " "
+  color: "#FF577D"
+  background_color: "#2D2C36"
+code_block:
+  color: "#BFBCC8"
+  margin: 2
+  chroma:
+    text:
+      color: "#BFBCC8"
+    error:
+      color: "#FFFAF1"
+      background_color: "#EB4268"
+    comment:
+      color: "#858392"
+    comment_preproc:
+      color: "#4FBEFE"
+    keyword:
+      color: "#00A4FF"
+    keyword_reserved:
+      color: "#FF84FF"
+    keyword_namespace:
+      color: "#FF84FF"
+    keyword_type:
+      color: "#8B75FF"
+    operator:
+      color: "#FF577D"
+    punctuation:
+      color: "#FF985A"
+    name:
+      color: "#ECEBF0"
+    name_builtin:
+      color: "#FF60FF"
+    name_tag:
+      color: "#FF84FF"
+    name_attribute:
+      color: "#8B75FF"
+    name_class:
+      color: "#ECEBF0"
+      underline: true
+      bold: true
+    name_constant: {}
+    name_decorator:
+      color: "#F5EF34"
+    name_exception: {}
+    name_function:
+      color: "#00FFB2"
+    name_other: {}
+    literal: {}
+    literal_number:
+      color: "#68FFD6"
+    literal_date: {}
+    literal_string:
+      color: "#FF985A"
+    literal_string_escape:
+      color: "#68FFD6"
+    generic_deleted:
+      color: "#A45C59"
+    generic_emph:
+      italic: true
+    generic_inserted:
+      color: "#629657"
+    generic_strong:
+      bold: true
+    generic_subheading:
+      color: "#858392"
+    background:
+      background_color: "#2D2C36"
+table: {}
+definition_list: {}
+definition_term: {}
+definition_description:
+  block_prefix: "\n🠶 "
+html_block: {}
+html_span: {}

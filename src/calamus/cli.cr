@@ -17,7 +17,7 @@ module Calamus
         options.banner = "Usage: calamus [OPTIONS] [FILE[:LINE[:COLUMN]]...]\n\n" \
                          "Edit files, or read them with --pager. Reads standard input when it is piped or FILE is -.\n"
         options.on("-p", "--pager", "Show documents rendered; q quits") { paging = true }
-        options.on("-t THEME", "--theme THEME", "Theme name or JSON theme file") { |value| theme = value }
+        options.on("-t THEME", "--theme THEME", "Theme name or YAML theme file") { |value| theme = value }
         options.on("-c FILE", "--config FILE", "Read commands from FILE instead of the config file") { |value| config = value }
         options.on("-n", "--no-config", "Do not read the config file") { plain = true }
         options.on("-v", "--version", "Print the version") { output = "calamus #{VERSION}" }

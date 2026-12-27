@@ -1,5 +1,5 @@
 require "./style"
-require "./render/go_json"
+require "./render/style_fields"
 require "./render/style_config"
 require "./render/emojis"
 require "./render/writers"
@@ -176,7 +176,7 @@ module Calamus
       root
     end
 
-    # Returns *input* rendered in *theme*: a bundled theme name or the path of a JSON theme file.
+    # Returns *input* rendered in *theme*: a bundled theme name or the path of a YAML or JSON theme file.
     #
     # *input* is read as Markdown unless `.detect` tells it is a man page, AsciiDoc or reStructuredText. A *width*
     # above 0 wraps the text to that many columns.
@@ -186,7 +186,7 @@ module Calamus
       render(parse(input), styles(theme), width)
     end
 
-    # Returns the styles of *theme*: a bundled theme name or the path of a JSON theme file.
+    # Returns the styles of *theme*: a bundled theme name or the path of a YAML or JSON theme file.
     #
     # Raises `Calamus::Error` when the theme cannot be read or decoded.
     def self.styles(theme : String) : StyleConfig

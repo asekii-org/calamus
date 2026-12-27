@@ -2,9 +2,7 @@ module Calamus::Markdown
   # The look of one element: affixes, colors, attributes and a format template. Unset fields inherit from the
   # enclosing element.
   struct StylePrimitive
-    GO_NAME = "ansi.StylePrimitive"
-
-    GoJSON.go_struct(
+    StyleFields.define(
       block_prefix: String, block_suffix: String, prefix: String, suffix: String,
       color: String?, background_color: String?,
       underline: Bool?, bold: Bool?, upper: Bool?, lower: Bool?, title: Bool?, italic: Bool?,
@@ -29,9 +27,7 @@ module Calamus::Markdown
 
   # The look of a block element: a primitive plus indentation and margin.
   struct StyleBlock
-    GO_NAME = "ansi.StyleBlock"
-
-    GoJSON.go_struct(embedded: primitive, indent: UInt64?, indent_token: String?, margin: UInt64?)
+    StyleFields.define(embedded: primitive, indent: UInt64?, indent_token: String?, margin: UInt64?)
 
     # The embedded primitive style.
     property primitive : StylePrimitive = StylePrimitive.new
@@ -59,9 +55,7 @@ module Calamus::Markdown
 
   # The look of a task list item and its check boxes.
   struct StyleTask
-    GO_NAME = "ansi.StyleTask"
-
-    GoJSON.go_struct(embedded: primitive, ticked: String, unticked: String)
+    StyleFields.define(embedded: primitive, ticked: String, unticked: String)
 
     # The embedded primitive style.
     property primitive : StylePrimitive = StylePrimitive.new
@@ -69,9 +63,7 @@ module Calamus::Markdown
 
   # The look of a list and the indentation of nested lists.
   struct StyleList
-    GO_NAME = "ansi.StyleList"
-
-    GoJSON.go_struct(embedded: block, level_indent: UInt64)
+    StyleFields.define(embedded: block, level_indent: UInt64)
 
     # The embedded block style.
     property block : StyleBlock = StyleBlock.new
@@ -79,9 +71,7 @@ module Calamus::Markdown
 
   # The look of a table and its separators.
   struct StyleTable
-    GO_NAME = "ansi.StyleTable"
-
-    GoJSON.go_struct(embedded: block, center_separator: String?, column_separator: String?, row_separator: String?)
+    StyleFields.define(embedded: block, center_separator: String?, column_separator: String?, row_separator: String?)
 
     # The embedded block style.
     property block : StyleBlock = StyleBlock.new
@@ -89,9 +79,7 @@ module Calamus::Markdown
 
   # The token styles of highlighted code, keyed as chroma's token types.
   struct Chroma
-    GO_NAME = "ansi.Chroma"
-
-    GoJSON.go_struct(
+    StyleFields.define(
       text: StylePrimitive, error: StylePrimitive, comment: StylePrimitive, comment_preproc: StylePrimitive,
       keyword: StylePrimitive, keyword_reserved: StylePrimitive, keyword_namespace: StylePrimitive,
       keyword_type: StylePrimitive, operator: StylePrimitive, punctuation: StylePrimitive, name: StylePrimitive,
@@ -107,19 +95,15 @@ module Calamus::Markdown
 
   # The look of a code block: a block style plus a chroma theme name or token styles.
   struct StyleCodeBlock
-    GO_NAME = "ansi.StyleCodeBlock"
-
-    GoJSON.go_struct(embedded: block, theme: String, chroma: Chroma?)
+    StyleFields.define(embedded: block, theme: String, chroma: Chroma?)
 
     # The embedded block style.
     property block : StyleBlock = StyleBlock.new
   end
 
-  # A complete markdown theme, as glamour's JSON style files describe it.
+  # A complete markdown theme, as a theme file describes it: YAML, or glamour's JSON.
   struct StyleConfig
-    GO_NAME = "ansi.StyleConfig"
-
-    GoJSON.go_struct(
+    StyleFields.define(
       document: StyleBlock, block_quote: StyleBlock, paragraph: StyleBlock, list: StyleList,
       heading: StyleBlock, h1: StyleBlock, h2: StyleBlock, h3: StyleBlock, h4: StyleBlock, h5: StyleBlock,
       h6: StyleBlock, text: StylePrimitive, strikethrough: StylePrimitive, emph: StylePrimitive,
@@ -130,41 +114,30 @@ module Calamus::Markdown
       html_block: StyleBlock, html_span: StyleBlock,
     )
 
-    # The bundled themes by name; `notty` is the ASCII theme.
-    BUILTIN = {
-      "ascii"       => {{ read_file("#{__DIR__}/styles/ascii.json") }},
-      "dark"        => {{ read_file("#{__DIR__}/styles/dark.json") }},
-      "dracula"     => {{ read_file("#{__DIR__}/styles/dracula.json") }},
-      "light"       => {{ read_file("#{__DIR__}/styles/light.json") }},
-      "notty"       => {{ read_file("#{__DIR__}/styles/ascii.json") }},
-      "pink"        => {{ read_file("#{__DIR__}/styles/pink.json") }},
-      "tokyo-night" => {{ read_file("#{__DIR__}/styles/tokyo-night.json") }},
-    }
+    # The bundled themes by name, as YAML; `notty` is the ASCII theme.
+    BUILTIN = {% begin %}
+      {
+        {% for name in %w(ascii charm-panther charm-snow-leopard dark dracula light pink tokyo-night) %}
+          {{name}} => {{ read_file("#{__DIR__}/../../../share/styles/#{name.id}.yml") }},
+        {% end %}
+        "notty" => {{ read_file("#{__DIR__}/../../../share/styles/ascii.yml") }},
+      }
+    {% end %}
 
-    # Returns the bundled theme *name*, or the theme in the JSON file at path *name*.
+    # Returns the bundled theme *name*, or the theme in the YAML or JSON file at path *name*.
     #
-    # Raises `Calamus::Error` with glamour's message when the file cannot be read or decoded.
+    # Raises `Calamus::Error` when the file cannot be read or decoded.
     def self.load(name : String) : StyleConfig
-      json = BUILTIN[name]? || read(name)
-      parse(json)
+      parse(BUILTIN[name]? || read(name), name)
     end
 
-    # Returns the theme *json* describes.
+    # Returns the theme *yaml* describes; JSON works too. Errors call the document *name*.
     #
-    # Raises `Calamus::Error` with Go's `encoding/json` message for invalid JSON or mismatched types.
-    def self.parse(json : String) : StyleConfig
-      GoJSON.validate(json)
+    # Raises `Calamus::Error` for invalid YAML and for a field of the wrong type.
+    def self.parse(yaml : String, name : String = "theme") : StyleConfig
       config = StyleConfig.new
-      value = GoJSON.parse(json)
-      case value
-      when GoJSON::Object
-        dec = GoJSON::Decoder.new
-        config.decode_object(value, dec)
-        dec.error.try { |message| raise Calamus::Error.new(message) }
-      when Nil
-      else
-        raise Calamus::Error.new("json: cannot unmarshal #{GoJSON.kind(value)} into Go value of type ansi.StyleConfig")
-      end
+      source = StyleFields::Source.new(name)
+      source.root(yaml) { |node| config.read_fields(node, source) }
       config
     end
 
