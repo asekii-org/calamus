@@ -1,0 +1,20 @@
+  
+  [38;5;212;1mTitle[m
+  
+  Some [3memph[m and [1mstrong[m text with [38;5;212;48;5;236m code [m and [9mstrike[m. Second line of para.
+  
+  [38;5;212;1m▌ [m[38;5;212;1mSub[m
+  
+  • one
+  • two
+    • nested
+  • three
+  
+  1. first
+  2. second
+  
+  │ quote line more
+  [38;5;212m[m
+  [38;5;212m──────[m
+  [38;5;212m[m
+  ]8;id=1874592979;https://example.com[1mlink[m]8;; [38;5;99;4m]8;id=1874592979;https://example.comhttps://example.com]8;;[m and [38;5;99;4m]8;id=2479145958;https://auto.comhttps://auto.com]8;;[m and Image: ]8;id=1957305657;a.pngimg]8;; [4m]8;id=1957305657;a.png/a.png]8;;[m

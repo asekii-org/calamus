@@ -5,18 +5,33 @@ authors:
   - shpeckman
 
 description: |
-  Text editing backend ported from Kakoune: a line-based buffer with an undo
-  tree, diff-based reload, change tracking, multi-selections, text object
-  selectors and a regex engine that runs forward and backward over the buffer.
+  Modal text editor and pager for the terminal, as a program and as widgets.
 
-crystal: ">= 1.22.3"
+crystal: ">= 1.23.0"
 
 license: MIT
 
 dependencies:
-  unicodeutil:
-    github: asekii-org/unicodeutil
-    version: "~> 0.2.0"
+  docutil:
+    github: asekii-org/docutil
+    version: ~> 0.4.1
+  texteditutil:
+    github: asekii-org/texteditutil
+    version: ~> 0.1.0
   treesitter:
     github: asekii-org/treesitter
-    version: "~> 0.14.1"
+    version: ~> 0.14.1
+  tuiutil:
+    github: asekii-org/tuiutil
+    version: ~> 0.1.0
+  unicodeutil:
+    github: asekii-org/unicodeutil
+    version: ~> 0.2.0
+
+development_dependencies:
+  vtutil:
+    github: asekii-org/vtutil
+    version: ~> 0.1.1
+  xpty:
+    github: shpeckman/xpty
+    version: ~> 0.5.0
