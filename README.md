@@ -104,8 +104,10 @@ dependencies:
     github: asekii-org/calamus
 ```
 
-`require "calamus"` gives the parts and starts nothing. The library never reads
-the environment, the working directory or standard input: pass it what it needs.
+`require "calamus"` gives the parts and starts nothing. The library never
+reads the working directory or standard input: pass it what it needs. Only `~` in
+paths and the search for installed tree-sitter queries use the home directory and
+the XDG variables.
 
 The whole editor, in your program:
 
