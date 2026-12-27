@@ -16,8 +16,6 @@ module Calamus::Widgets
     property horizontal_step : Int32 = 6
     # The lines one wheel notch scrolls.
     property wheel_delta : Int32 = 3
-    getter y_offset : Int32 = 0
-    getter x_offset : Int32 = 0
     getter lines : Array(String) = [] of String
     # Returns the prefix drawn before line *index* (counted from 0), fixed while the lines scroll sideways.
     property gutter : Proc(Int32, String)? = nil
@@ -27,6 +25,7 @@ module Calamus::Widgets
     property? horizontal : Bool = true
 
     @longest = 0
+    @scroll = TUI::Scroll.new
 
     def initialize(@height : Int32, @width : Int32 = 0)
     end
@@ -35,27 +34,45 @@ module Calamus::Widgets
       @height = h
     end
 
+    # The first line in view.
+    def y_offset : Int32
+      @scroll.offset
+    end
+
+    # The first column in view.
+    def x_offset : Int32
+      @scroll.column
+    end
+
     # Replaces the content with *text*.
     def content=(text : String) : Nil
       lines = text.gsub("\r\n", "\n").split('\n')
       lines.clear if lines.size == 1 && Ansi.width(lines[0]) == 0
       @lines = lines
       @longest = lines.max_of? { |l| Ansi.width(l) } || 0
-      self.y_offset = @y_offset if @y_offset > max_y_offset
+      sync_rows
     end
 
     def y_offset=(n : Int32) : Nil
-      @y_offset = n.clamp(0, max_y_offset)
+      sync_rows
+      @scroll.to(n)
+    end
+
+    # Scrolls as little as needed to bring line *index* into view.
+    def show(index : Int32) : Nil
+      sync_rows
+      @scroll.show(index)
     end
 
     def x_offset=(n : Int32) : Nil
-      @x_offset = n.clamp(0, max_x_offset)
+      sync_columns
+      @scroll.to_column(n)
     end
 
     # The largest `#x_offset`: the longest line's end at the right edge.
     def max_x_offset : Int32
       return 0 unless @horizontal
-      Math.max(0, @longest - (@gutter ? max_width - @gutter_width : @width))
+      Math.max(0, @longest - columns_in_view)
     end
 
     # Scrolls to the start of the lines.
@@ -69,7 +86,7 @@ module Calamus::Widgets
     end
 
     def max_y_offset : Int32
-      Math.max(0, @lines.size - @height + @style.vertical_frame_size)
+      Math.max(0, @lines.size - max_height)
     end
 
     # The number of content rows inside the frame.
@@ -83,41 +100,40 @@ module Calamus::Widgets
     end
 
     def at_top? : Bool
-      @y_offset <= 0
+      y_offset <= 0
     end
 
     def at_bottom? : Bool
-      @y_offset >= max_y_offset
+      y_offset >= max_y_offset
     end
 
     def scroll_down(n : Int32) : Nil
-      return if at_bottom? || n == 0 || @lines.empty?
-      self.y_offset = @y_offset + n
+      sync_rows
+      @scroll.by(n)
     end
 
     def scroll_up(n : Int32) : Nil
-      return if at_top? || n == 0 || @lines.empty?
-      self.y_offset = @y_offset - n
+      scroll_down(-n)
     end
 
     def page_down : Nil
-      scroll_down(@height) unless at_bottom?
+      scroll_down(@height)
     end
 
     def page_up : Nil
-      scroll_up(@height) unless at_top?
+      scroll_up(@height)
     end
 
     def half_page_down : Nil
-      scroll_down(@height // 2) unless at_bottom?
+      scroll_down(@height // 2)
     end
 
     def half_page_up : Nil
-      scroll_up(@height // 2) unless at_top?
+      scroll_up(@height // 2)
     end
 
     def goto_top : Nil
-      self.y_offset = 0 unless at_top?
+      self.y_offset = 0
     end
 
     def goto_bottom : Nil
@@ -137,20 +153,38 @@ module Calamus::Widgets
       when HALF_PAGE_UP   then half_page_up
       when DOWN           then scroll_down(1)
       when UP             then scroll_up(1)
-      when LEFT           then self.x_offset = @x_offset - @horizontal_step
-      when RIGHT          then self.x_offset = @x_offset + @horizontal_step
+      when LEFT           then scroll_right(-@horizontal_step)
+      when RIGHT          then scroll_right(@horizontal_step)
       end
     end
 
+    # Scrolls sideways by *n* columns, left when negative.
+    def scroll_right(n : Int32) : Nil
+      sync_columns
+      @scroll.by_columns(n)
+    end
+
     private def wheel(msg : TUI::MouseMsg) : Nil
-      case msg.button
-      when .wheel_up?
-        msg.shift? ? (self.x_offset = @x_offset - @horizontal_step) : scroll_up(@wheel_delta)
-      when .wheel_down?
-        msg.shift? ? (self.x_offset = @x_offset + @horizontal_step) : scroll_down(@wheel_delta)
-      when .wheel_left?  then self.x_offset = @x_offset - @horizontal_step
-      when .wheel_right? then self.x_offset = @x_offset + @horizontal_step
-      end
+      sync_rows
+      sync_columns
+      @scroll.step = @wheel_delta
+      @scroll.column_step = @horizontal_step
+      @scroll.handle(msg)
+    end
+
+    # The limits follow the style, gutter and size, which change between calls.
+    private def sync_rows : Nil
+      @scroll.height = max_height
+      @scroll.size = @lines.size
+    end
+
+    private def sync_columns : Nil
+      @scroll.width = columns_in_view
+      @scroll.columns = @horizontal ? @longest : 0
+    end
+
+    private def columns_in_view : Int32
+      Math.max(0, @gutter ? max_width - @gutter_width : @width)
     end
 
     # Returns the lines in view, cut to the width when any line is wider and led by the gutter; a width of 0 cuts
@@ -158,19 +192,19 @@ module Calamus::Widgets
     def visible_lines : Array(String)
       rows = max_height
       return [] of String if rows == 0
-      top = Math.min(@y_offset, @lines.size)
+      top = Math.min(y_offset, @lines.size)
       lines = @lines[top, Math.min(rows, @lines.size - top)]
       if gutter = @gutter
         cols = Math.max(0, max_width - @gutter_width)
         return lines.map_with_index do |l, i|
-          gutter.call(top + i) + (@width == 0 ? l : Ansi.cut(l, @x_offset, @x_offset + cols))
+          gutter.call(top + i) + (@width == 0 ? l : Ansi.cut(l, x_offset, x_offset + cols))
         end
       end
       return lines if @width == 0
       cols = max_width
       return [] of String if cols == 0
-      return lines if @x_offset == 0 && @longest <= cols
-      lines.map { |l| Ansi.cut(l, @x_offset, @x_offset + cols) }
+      return lines if x_offset == 0 && @longest <= cols
+      lines.map { |l| Ansi.cut(l, x_offset, x_offset + cols) }
     end
 
     # Returns the visible lines joined, without padding or frame.

@@ -5,6 +5,7 @@ require "texteditutil/keys"
 require "../tui"
 require "../style"
 require "../paint"
+require "../word_bounds"
 require "../render"
 require "./clipboard"
 require "./cursor"
@@ -27,6 +28,9 @@ module Calamus::Widgets
   class Editor
     # Rows one step of the mouse wheel scrolls.
     WHEEL_ROWS = 3
+
+    # Columns one step of the mouse wheel scrolls sideways.
+    WHEEL_COLUMNS = 6
 
     # Most candidates the completion list shows at once.
     MAX_CANDIDATES = 8
@@ -105,8 +109,8 @@ module Calamus::Widgets
     @colors : Colors?
     @marks : Marks?
     @highlighter : Markdown::Highlighter?
-    @presses = TUI::ClickCounter.new
-    @dragging = false
+    @selecting = TUI::TextSelection(TextEditUtil::Coord).new
+    @edge = TUI::EdgeScroll.new
 
     # Returns the name or path of the theme syntax colors come from.
     getter theme : String
@@ -236,7 +240,8 @@ module Calamus::Widgets
 
     def blur : Nil
       @focused = false
-      @dragging = false
+      @selecting.clear
+      @edge.stop
       @cursor.blur
     end
 
@@ -254,7 +259,8 @@ module Calamus::Widgets
         paste(msg.text, msg) if focused?
       when TUI::MouseMsg
         mouse(msg)
-        nil
+      when TUI::EdgeScroll::TickMsg
+        @edge.update(msg) { |rows| drag_past_edge(rows) }
       else
         TUI.batch(@cursor.update(msg), @prompt.try(&.input.update(msg)))
       end
@@ -615,50 +621,68 @@ module Calamus::Widgets
 
     # Mouse
 
-    private def mouse(msg : TUI::MouseMsg) : Nil
-      case msg.button
-      when .wheel_up?   then return scroll(-WHEEL_ROWS, drag_cursor: false)
-      when .wheel_down? then return scroll(WHEEL_ROWS, drag_cursor: false)
-      end
-      return @dragging = false if msg.release?
-      return unless msg.button.left?
+    private def mouse(msg : TUI::MouseMsg) : TUI::Cmd?
+      return wheel(msg) if msg.wheel?
 
-      x = msg.x - @styles.base.frame_left - gutter_width
-      y = msg.y - @styles.base.frame_top
-      if msg.motion?
-        drag(x, y) if @dragging
-      elsif 0 <= y < text_height
-        click(x, y, msg.shift?)
+      msg = msg.at(msg.x - @styles.base.frame_left - gutter_width, msg.y - @styles.base.frame_top)
+      arrange
+      if msg.press?
+        return unless msg.button.left? && 0 <= msg.y < text_height
+        start_press(msg)
+      end
+
+      result = @selecting.handle(msg, coord_at(msg.x, msg.y.clamp(0, text_height - 1))) { |coord, unit| unit_around(coord, unit) }
+      case result
+      in .ignored?
+        nil
+      in .started?
+        show_selecting
+        nil
+      in .extended?
+        show_selecting
+        follow_column(@layout.place(main.cursor))
+        # The margin counts at the top only, where the view can touch the edge of the screen.
+        @edge.drag(msg, text_height + @edge.margin) if msg.motion?
+      in .finished?, .clicked?
+        @edge.stop
       end
     end
 
-    private def click(x : Int32, y : Int32, extending : Bool) : Nil
-      arrange
-      clicks = @presses.press(x, y)
-      @dragging = true
+    private def wheel(msg : TUI::MouseMsg) : Nil
+      columns, rows = msg.wheel_steps
+      if columns != 0 && !soft_wrap?
+        arrange
+        shift(columns * WHEEL_COLUMNS)
+      elsif !msg.button.wheel_left? && !msg.button.wheel_right?
+        scroll((rows + columns) * WHEEL_ROWS, drag_cursor: false)
+      end
+    end
+
+    private def start_press(msg : TUI::MouseMsg) : Nil
       @pending = nil
       @count = 0
       end_insertion
-
-      coord = coord_at(x, y)
-      if extending
-        select_range(main.anchor, coord)
-      elsif clicks == 1
-        select_range(coord)
-      else
-        select_range(*(clicks == 2 ? word_around(coord) : line_around(coord)))
-      end
+      # Keys may have moved the selection since the last click.
+      @selecting.place(main.anchor) if msg.shift?
+      # A drag that starts in the first row stays there without scrolling.
+      @edge.margin = msg.y == 0 ? 0 : 1
     end
 
-    private def drag(x : Int32, y : Int32) : Nil
+    private def drag_past_edge(rows : Int32) : Nil
       arrange
-      if y < 0
-        @top = @layout.advance(@top, -1)
-      elsif y >= text_height
-        @top = @layout.advance(@top, 1)
-      end
-      select_range(main.anchor, coord_at(x, y.clamp(0, text_height - 1)))
+      @top = @layout.advance(@top, rows)
+      @selecting.drag_to(coord_at(@edge.x, @edge.y.clamp(0, text_height - 1))) { |coord, unit| unit_around(coord, unit) }
+      show_selecting
       follow_column(@layout.place(main.cursor))
+    end
+
+    private def show_selecting : Nil
+      anchor, head = @selecting.anchor, @selecting.head
+      select_range(anchor, head) if anchor && head
+    end
+
+    private def unit_around(coord : TextEditUtil::Coord, unit : TUI::TextSelection::Unit) : {TextEditUtil::Coord, TextEditUtil::Coord}
+      unit.word? ? word_around(coord) : line_around(coord)
     end
 
     private def coord_at(x : Int32, y : Int32) : TextEditUtil::Coord
@@ -671,21 +695,7 @@ module Calamus::Widgets
     end
 
     private def word_around(coord : TextEditUtil::Coord) : {TextEditUtil::Coord, TextEditUtil::Coord}
-      first = last = nil
-      reader = Char::Reader.new(buffer[coord.line])
-      while reader.has_next? && reader.pos <= coord.column.to_i || last
-        break unless reader.has_next?
-        char = reader.current_char
-        if char.alphanumeric? || char == '_'
-          first ||= reader.pos
-          last = reader.pos if reader.pos >= coord.column.to_i
-        else
-          break if last
-          first = nil
-        end
-        reader.next_char
-      end
-      return {coord, coord} unless first && last
+      first, last = Calamus.word_bounds(buffer[coord.line], coord.column.to_i)
       {TextEditUtil::Coord.new(coord.line, first), TextEditUtil::Coord.new(coord.line, last)}
     end
 
