@@ -9,14 +9,14 @@ description: |
   tree, diff-based reload, change tracking, multi-selections, text object
   selectors and a regex engine that runs forward and backward over the buffer.
 
-crystal: ">= 1.22.0"
+crystal: ">= 1.22.3"
 
 license: MIT
 
 dependencies:
-  unicode_width:
-    github: asekii-org/unicode_width
-    version: "~> 1.0"
+  unicodeutil:
+    github: asekii-org/unicodeutil
+    version: "~> 0.2.0"
   treesitter:
     github: asekii-org/treesitter
     version: "~> 0.12.0"

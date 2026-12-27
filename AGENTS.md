@@ -13,7 +13,7 @@ dependencies:
     github: asekii-org/calamus
 ```
 
-`shards install`. Crystal >= 1.22.0. Depends on `unicode_width` and
+`shards install`. Crystal >= 1.22.3. Depends on `unicodeutil` and
 `treesitter`.
 
 ## Require

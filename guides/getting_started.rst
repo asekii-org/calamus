@@ -13,7 +13,7 @@ Add the shard to ``shard.yml`` and run ``shards install``:
      calamus:
        github: asekii-org/calamus
 
-Calamus needs Crystal 1.22.0 or later. It depends on ``unicode_width``
+Calamus needs Crystal 1.22.3 or later. It depends on ``unicodeutil``
 and on ``treesitter``; the latter is only compiled into programs that
 require the syntax layer, and then needs a C compiler to build the
 tree-sitter runtime it vendors (see `Syntax <syntax.rst>`_).

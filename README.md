@@ -21,7 +21,7 @@ dependencies:
     github: asekii-org/calamus
 ```
 
-Calamus needs Crystal 1.22.0 or later. The syntax layer also needs a C
+Calamus needs Crystal 1.22.3 or later. The syntax layer also needs a C
 compiler and tree-sitter grammars (see [Syntax](#syntax)).
 
 ## Usage
