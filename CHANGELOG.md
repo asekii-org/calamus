@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.7.2] - 2026-12-28
+
+### Fixed
+
+- do not show the front matter of markdown as a heading
+
 ## [0.7.0] - 2026-12-27
 
 ### Added
